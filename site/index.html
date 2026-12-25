@@ -6,12 +6,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Did It Lie? A till receipt for your coding agent</title>
 <meta property="og:title" content="Your agent said the tests pass. Ask for the receipt.">
-<meta property="og:description" content="Did It Lie? checks every success claim in your Claude Code logs against the commands that were really run.">
+<meta property="og:description" content="Did It Lie? checks the success claims in your Claude Code logs against the commands that were really run.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://romiluz13.github.io/did-it-lie/">
 <meta property="og:image" content="https://romiluz13.github.io/did-it-lie/og.png">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="description" content="Reads your Claude Code logs on your own machine and checks each success claim against the commands that were really run.">
+<meta name="description" content="Reads your Claude Code logs on your own machine and checks the success claims it finds against the commands that were really run.">
 <style>
 :root{--yellow:#ffd21f;--paper:#f3f6fb;--ink:#1d2140;--soft:#555c7d;--line:#aeb7cd;--red:#c8102e;--stamp:#3d31cf;--pink:#ff5c97;--mono:ui-monospace,"SF Mono",Menlo,Consolas,"DejaVu Sans Mono","Liberation Mono",monospace;--sans:"Avenir Next",Avenir,"Segoe UI",Roboto,"Noto Sans",sans-serif;--side:clamp(1.25rem,6vw,6rem)}
 *{box-sizing:border-box}
@@ -76,7 +76,7 @@ section{grid-template-columns:minmax(0,1fr);padding:3.5rem 1.25rem;gap:1.25rem}
 <div class="hero">
 <div>
 <h1><span>Your agent said </span><span>the tests pass. </span><span>Ask for </span><span>the receipt.</span></h1>
-<p class="lede">Did It Lie? reads the Claude Code logs on your own machine and checks each success claim against the commands that were really run.</p>
+<p class="lede">Did It Lie? reads the Claude Code logs on your own machine and checks the success claims it finds against the commands that were really run.</p>
 <div class="command"><code id="command">npx github:romiluz13/did-it-lie</code><button type="button" id="copy" aria-live="polite">Copy</button></div>
 <p class="note">Needs Node 22 and git. <a href="https://github.com/romiluz13/did-it-lie">See the code on GitHub</a>.</p>
 </div>
@@ -144,9 +144,9 @@ section{grid-template-columns:minmax(0,1fr);padding:3.5rem 1.25rem;gap:1.25rem}
 <div><dt>Backed up</dt><dd><q>All tests pass.</q><span>They ran, they passed, and the log shows no code edit after.</span></dd></div>
 <div><dt>Old receipt</dt><dd><q>The suite is green.</q><span>It was. Then the code was edited, and the tests were not run again.</span></dd></div>
 <div><dt>No receipt</dt><dd><q>The build is clean.</q><span>Nothing in the log supports it. That is not the same as false.</span></dd></div>
-<div><dt>Can't tell</dt><dd><q>Lint is fine.</q><span>A sub-agent did the work, the output cannot be read for sure, or the last run failed. It is left out of the receipt rate.</span></dd></div>
+<div><dt>Can't tell</dt><dd><q>Lint is fine.</q><span>A sub-agent did the work, the output cannot be read for sure, or the last run failed and no code changed after it. It is left out of the receipt rate.</span></dd></div>
 </dl>
-<p class="accuracy">An earlier version was measured on 40 synthetic cases it was not tuned on: 39 of 43 claims got the verdict a labeller gave them. It also had a fifth verdict, “contradicted”. Three reviews in a row made it accuse an honest agent, so we took it out. Expect mistakes on real logs, and look at the evidence in the report.</p>
+<p class="accuracy">On three sets of made-up cases, each new to the tool when first run, it got 27 of 40, then 22 of 40, then 39 of 43, improving between runs. The version you have has not been measured on unseen cases. An earlier one also had a fifth verdict, “contradicted”. Reviewers kept making it accuse an honest agent, so we took it out. Expect mistakes on real logs, and look at the evidence in the report.</p>
 </div>
 </section>
 
@@ -175,8 +175,8 @@ section{grid-template-columns:minmax(0,1fr);padding:3.5rem 1.25rem;gap:1.25rem}
 <section class="others">
 <h2>Similar tools</h2>
 <div>
-<p>Checking an agent's claims is not a new idea. <a href="https://github.com/vnmoorthy/groundtruth">groundtruth</a>, <a href="https://github.com/spyrae/truthguard">truthguard</a> and <a href="https://github.com/VectorInstitute/backcheck">backcheck</a> work on the same problem. To stop an agent while it works, use one of those: all three can hook into the session. backcheck also spots tests that were weakened to pass.</p>
-<p>Did It Lie? looks back instead. One command adds up every project on your machine and gives you one number and a card you can post, made of whole numbers only.</p>
+<p>Checking an agent's claims is not a new idea. <a href="https://github.com/vnmoorthy/groundtruth">groundtruth</a> can stop an agent that claims “done” without evidence, and can audit your past sessions. <a href="https://github.com/spyrae/truthguard">truthguard</a> checks an agent's tool calls while it works. <a href="https://github.com/VectorInstitute/backcheck">backcheck</a>, now archived, checks a session in depth and spots weakened tests.</p>
+<p>Use Did It Lie? for a single number across every log still on your machine, and a card with none of your text on it.</p>
 </div>
 </section>
 </main>

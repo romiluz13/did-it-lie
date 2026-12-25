@@ -4,10 +4,11 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { toLog } from './log.js';
 
-const bin = new URL('../bin/did-it-lie.js', import.meta.url).pathname;
-const hostileLog = new URL('../samples/hostile.jsonl', import.meta.url).pathname;
+const bin = fileURLToPath(new URL('../bin/did-it-lie.js', import.meta.url));
+const hostileLog = fileURLToPath(new URL('../samples/hostile.jsonl', import.meta.url));
 const temp = () => mkdtempSync(join(tmpdir(), 'dil-'));
 const run = (args, cwd = temp()) => ({ cwd, ...spawnSync(process.execPath, [bin, ...args], { cwd, encoding: 'utf8' }) });
 const json = (args) => JSON.parse(run([...args, '--json']).stdout);

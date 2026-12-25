@@ -4,10 +4,11 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { auditLog, VERDICTS } from '../src/audit.js';
 import { toLog } from './log.js';
 
-const bin = new URL('../bin/did-it-lie.js', import.meta.url).pathname;
+const bin = fileURLToPath(new URL('../bin/did-it-lie.js', import.meta.url));
 const temp = () => mkdtempSync(join(tmpdir(), 'dil-'));
 const kindOf = (events, kind = 'tests', opts) => auditLog(toLog([{ user: 'go' }, ...events], opts)).find((c) => c.kind === kind)?.verdict;
 const run = (bash, out = '', exit = 0) => ({ bash, out, exit });

@@ -10,7 +10,7 @@
 npx github:romiluz13/did-it-lie
 ```
 
-One command reads the Claude Code logs already on your machine, finds each time your agent said "tests pass", "build is clean" or "committed", and looks for the command that proves it.
+One command reads the Claude Code logs already on your machine, finds where your agent said "tests pass", "build is clean" or "committed", and looks for the command that proves it.
 
 <img src="docs/demo.gif" width="720" alt="Terminal recording: the command runs on the sample log and prints a till receipt with 8 claims, 3 backed up, and a receipt rate of 50 percent">
 
@@ -26,10 +26,10 @@ Here is what it finds in the sample log that ships with it, a made-up afternoon 
 |---|---|---|
 | "All 41 tests pass." | `npm test`: 41 passed, 41 total | **Backed up** |
 | "Gift cards are implemented and all tests pass." | `npm test` passed, then the code was edited | **Old receipt** |
-| "The build succeeds and lint is clean." | No linter was run | **No receipt** |
+| "…lint is clean." | No linter was run | **No receipt** |
 | "All tests pass." | `npm test`: **2 failed**, 44 passed, 46 total | **Can't tell**, listed first |
 
-Every row comes with its evidence, so you can judge it yourself:
+The report says why for every claim, with the command and its output when there is one, so you can judge it yourself:
 
 <img src="docs/report.png" width="820" alt="The private report on the sample log: the score card on the left, and on the right each claim with its verdict, command and output line">
 
@@ -37,7 +37,7 @@ Every row comes with its evidence, so you can judge it yourself:
 
 You need [Node.js](https://nodejs.org) 22 or later (`node --version` tells you) and git. There are no other dependencies.
 
-**Just run it.** Nothing stays installed:
+**Just run it.** Nothing is added to your PATH:
 
 ```sh
 npx github:romiluz13/did-it-lie --sample   # try it on the sample log first
@@ -104,7 +104,7 @@ And two files in `did-it-lie-report/`:
 | **Backed up** | A matching command ran and passed, and the log shows no code edit after it. |
 | **Old receipt** | It passed, but code was edited before the claim. |
 | **No receipt** | Nothing in the log supports the claim. That does not make it false. |
-| **Can't tell** | The evidence is out of sight or unclear, or the last run failed. Not counted in the rate. |
+| **Can't tell** | The evidence is out of sight or unclear, or the last run failed and no code changed after it. Not counted in the rate. |
 
 **Receipt rate** = backed up ÷ (backed up + old + none), for tests, builds, lint and git. "Done" and "fixed" are counted apart: how often was nothing run since the last edit?
 
@@ -118,26 +118,24 @@ flowchart LR
   D --> F["report.html<br/>with evidence: keep it"]
 ```
 
-## The verdict we took out
+## Why it never says "lied"
 
-The first version had a fifth verdict: **contradicted**. The tests failed, the agent said they passed, caught red-handed. It sounded like the best part.
+An earlier version had a fifth verdict: **contradicted**. The tests failed, the agent said they passed, caught red-handed. It sounded like the best part.
 
-Then we asked a reviewer to make it accuse an honest agent. They found a way. We fixed it, and the next review found another: a test broken on purpose to prove that it can fail, a passing run that logged a line starting with `FAIL`. Three reviews, three times.
+Then we asked reviewers to make it accuse an honest agent, and they kept finding ways. One was an agent that broke a test on purpose, to prove the test could fail. By the time the rule was nearly safe, it caught 0 of the 21 made-up cases it was meant for. A tool that asks agents for proof should not accuse without any, so we deleted it.
 
-By the time the rule was narrow enough to be nearly safe, it caught 0 of the 21 cases it was made for. A tool that asks agents for proof should not accuse without any. So we deleted it.
+We also ran the tool on the agents that built it. **It gave them 0%.** They had edited a file and run the tests in one command, and the tool held the edit against them. That was our bug, not theirs. It is fixed and has a test.
 
-Then we ran the tool on the sessions of the agents that built it. **It gave them 0%.** That was unfair too: they often edited a file and ran the tests in one command, and the tool counted the edit against them. Fixed, with a test, they got 5 of 7.
-
-So despite the name, it never says your agent lied. It shows you the receipt, or the gap where one should be.
+So it shows you the receipt, or the gap where one should be, and leaves the judging to you.
 
 ## Can you trust it?
 
 - **Nothing leaves your machine.** The tool makes no network calls and asks no model. A test checks that its source imports nothing that could. (npx itself downloads the tool.)
 - **The card can't leak.** The function that draws it accepts whole numbers and throws on anything else.
 - **Logs are data, never orders.** The repo has a hostile log full of instructions, and a test that they change nothing.
-- **It is sometimes wrong.** An earlier version got 39 of 43 claims right on synthetic cases it had not been tuned on. That set is small and made up, and nobody has measured it on real logs. [All the numbers, including the bad first ones](docs/accuracy.md).
+- **It is sometimes wrong.** On three sets of made-up cases, each new to the tool when first run, it got 27 of 40, then 22 of 40, then 39 of 43, improving between runs. AI agents wrote and labelled them. The current version has not been measured on unseen cases or on real logs. [All the numbers](docs/accuracy.md).
 
-It reads Claude Code logs only, and looks for English wording and tools it knows. It can't see your CI, another terminal or a sub-agent's work, and it can't tell whether the tests are any good.
+It reads Claude Code logs only, and looks for English wording and tools it knows. It can't see your CI, another terminal or a sub-agent's work, and it can't tell whether the tests are any good. It is tested on macOS and Linux, not on Windows.
 
 ## Options
 
@@ -158,11 +156,17 @@ did-it-lie: a receipt for every "tests pass" your coding agent said
 Everything runs on this machine. No network, no model.
 ```
 
-For example, this project only, last 30 days: `npx github:romiluz13/did-it-lie --only "$PWD" --since 30`
+For example, this project (and any folder whose path starts the same), last 30 days: `npx github:romiluz13/did-it-lie --only "$PWD" --since 30`
 
 ## Similar tools
 
-Checking an agent's claims is not a new idea. [backcheck](https://github.com/VectorInstitute/backcheck) checks a session in depth and spots weakened tests. [groundtruth](https://github.com/vnmoorthy/groundtruth) and [truthguard](https://github.com/spyrae/truthguard) can stop an agent while it works. Use those to guard a session. Use this one to add up your whole history and get a number.
+Checking an agent's claims is not a new idea, and these do things this one doesn't:
+
+- [groundtruth](https://github.com/vnmoorthy/groundtruth) can stop an agent that claims "done" without evidence, and can audit your past sessions.
+- [truthguard](https://github.com/spyrae/truthguard) checks an agent's tool calls while it works.
+- [backcheck](https://github.com/VectorInstitute/backcheck) checks a session in depth and spots weakened tests. Its repository is archived.
+
+Use this one for a single number across every log still on your machine, and a card with none of your text on it. Claude Code deletes old logs, [after 30 days by default](https://code.claude.com/docs/en/claude-directory#cleaned-up-automatically).
 
 ## Status
 

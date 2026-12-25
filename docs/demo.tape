@@ -10,6 +10,7 @@ Set Theme { "background": "#1d2140", "foreground": "#f3f6fb", "cursor": "#ffd21f
 Hide
 Type `export PS1='$ '; npx() { shift; node bin/did-it-lie.js "$@"; }; clear`
 Enter
+Sleep 1s
 Show
 Sleep 600ms
 Type "npx github:romiluz13/did-it-lie --sample --counts"

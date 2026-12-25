@@ -9,6 +9,9 @@ The most useful thing you can send is a claim the tool judged wrongly.
 Tests describe a session as a short list of events:
 
 ```js
+import { auditLog } from '../src/audit.js';
+import { toLog } from './log.js';
+
 const events = [
   { user: 'go' },
   { edit: 'src/a.js' },

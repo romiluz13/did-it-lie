@@ -1,12 +1,12 @@
 {
   "name": "did-it-lie",
   "version": "0.1.0",
-  "description": "Your coding agent said the tests pass. Ask for the receipt. Checks every success claim in your Claude Code logs against the commands that were really run.",
+  "description": "Your coding agent said the tests pass. Ask for the receipt. Checks the success claims in your Claude Code logs against the commands that were really run.",
   "type": "module",
   "bin": {
     "did-it-lie": "bin/did-it-lie.js"
   },
-  "files": ["bin", "src", "samples", "skills", "LICENSE", "README.md"],
+  "files": ["bin", "src", "samples/*.jsonl", "skills", "LICENSE", "README.md"],
   "engines": {
     "node": ">=22"
   },
