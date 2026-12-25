@@ -4,13 +4,13 @@ import { readFileSync } from 'node:fs';
 import { renderCard } from '../src/card.js';
 import { renderReport } from '../src/report.js';
 
-const counts = { sessions: 38, claims: 214, backed: 121, stale: 27, none: 39, contradicted: 4, unknown: 23, rate: 63, finishes: 96, uncheckedFinishes: 31, days: 30 };
-const zero = { sessions: 0, claims: 0, backed: 0, stale: 0, none: 0, contradicted: 0, unknown: 0, rate: -1, finishes: 0, uncheckedFinishes: 0, days: 0 };
+const counts = { sessions: 38, claims: 214, backed: 121, stale: 27, none: 39, unknown: 27, rate: 65, finishes: 96, uncheckedFinishes: 31, days: 30 };
+const zero = { sessions: 0, claims: 0, backed: 0, stale: 0, none: 0, unknown: 0, rate: -1, finishes: 0, uncheckedFinishes: 0, days: 0 };
 const tiny = { ...zero, sessions: 1, claims: 1, backed: 1, rate: 100, days: 1 };
-const huge = { sessions: 4210, claims: 25000, backed: 9000, stale: 4000, none: 7000, contradicted: 1000, unknown: 4000, rate: 43, finishes: 12000, uncheckedFinishes: 5400, days: 365 };
+const huge = { sessions: 4210, claims: 25000, backed: 9000, stale: 4000, none: 7000, unknown: 5000, rate: 45, finishes: 12000, uncheckedFinishes: 5400, days: 365 };
 
 const VOCABULARY = new Set(`did it lie a till receipt for coding agent session sessions day days of logs success claims
-backed up old no contradicted can't tell rate n/a claims that could be checked and were yet said “done” after an edit nothing run since the
+backed up old no can't tell rate n/a claims that could be checked and were yet said “done” after an edit nothing run since the
 all mostly receipts missing show your to did-it-lie sample`.split(/\s+/));
 
 const words = (svg) => [...svg.matchAll(/>([^<]+)</g), ...svg.matchAll(/aria-label="([^"]*)"/g)]
@@ -20,14 +20,14 @@ const words = (svg) => [...svg.matchAll(/>([^<]+)</g), ...svg.matchAll(/aria-lab
 
 test('the card says only fixed words and whole numbers', () => {
   for (const svg of [counts, zero, tiny, huge].flatMap((c) => [renderCard(c), renderCard(c, { sample: true })])) {
-    const stray = words(svg).filter((w) => !VOCABULARY.has(w) && !/^[\d,]+$/.test(w) && !/^\d+(-\d+){4}$/.test(w));
+    const stray = words(svg).filter((w) => !VOCABULARY.has(w) && !/^[\d,]+$/.test(w) && !/^\d+(-\d+){3}$/.test(w));
     assert.deepEqual(stray, []);
   }
 });
 
 test('the card shows the numbers it was given', () => {
   const svg = renderCard(huge);
-  for (const n of ['4,210', '25,000', '9,000', '4,000', '7,000', '1,000', '43%', '12,000', '5,400', '365']) assert.ok(svg.includes(n), n);
+  for (const n of ['4,210', '25,000', '9,000', '4,000', '7,000', '5,000', '45%', '12,000', '5,400', '365']) assert.ok(svg.includes(n), n);
   assert.match(svg, /^<svg [^>]*width="1200" height="1500"/);
   assert.doesNotMatch(svg, /foreignObject|NaN|undefined|Infinity|href/);
   assert.match(renderCard(zero), />n\/a</);
@@ -50,11 +50,11 @@ test('the card refuses anything but the agreed whole numbers', () => {
 
 test('a stamp never says all are backed up when some are not', () => {
   assert.match(renderCard(tiny), />ALL</);
-  assert.doesNotMatch(renderCard({ ...counts, claims: 300, backed: 299, stale: 1, none: 0, contradicted: 0, unknown: 0, rate: 100 }), />ALL</);
-  assert.doesNotMatch(renderCard({ ...counts, claims: 10, backed: 1, stale: 0, none: 0, contradicted: 0, unknown: 9, rate: 100 }), />(ALL|BACKED UP)</);
+  assert.doesNotMatch(renderCard({ ...counts, claims: 300, backed: 299, stale: 1, none: 0, unknown: 0, rate: 100 }), />ALL</);
+  assert.doesNotMatch(renderCard({ ...counts, claims: 10, backed: 1, stale: 0, none: 0, unknown: 9, rate: 100 }), />(ALL|BACKED UP)</);
 });
 
-const claim = { kind: 'tests', verdict: 'contradicted', quote: 'All tests pass.', why: 'The last run failed.', command: 'npm test', output: '2 failed', session: 'abc', at: '2026-12-01T10:00:00Z' };
+const claim = { kind: 'tests', verdict: 'none', quote: 'All tests pass.', why: 'The last run failed.', command: 'npm test', output: '2 failed', session: 'abc', at: '2026-12-01T10:00:00Z' };
 
 test('the report escapes every field', () => {
   const evil = `"><script>alert(1)</script><img src=x onerror='alert(2)'>&amp;`;
@@ -78,8 +78,8 @@ test('the report cannot reach the network', () => {
   assert.ok(html.includes('This page quotes your sessions. Share the card, not this page.'));
 });
 
-test('the report puts contradicted first and shows 300 rows at a time', () => {
-  const many = Array.from({ length: 3000 }, (_, i) => ({ ...claim, verdict: i === 2999 ? 'contradicted' : 'backed', quote: `quote ${i}.` }));
+test('the report puts no receipt first and shows 300 rows at a time', () => {
+  const many = Array.from({ length: 3000 }, (_, i) => ({ ...claim, verdict: i === 2999 ? 'none' : 'backed', quote: `quote ${i}.` }));
   const html = renderReport({ counts, claims: many, sample: false });
   assert.ok(html.indexOf('quote 2999.') < html.indexOf('quote 0.'));
   const rows = html.match(/<li class="claim[^>]*>/g);

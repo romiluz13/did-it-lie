@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { auditLog } from '../src/audit.js';
+import { auditLog, VERDICTS } from '../src/audit.js';
 import { toLog } from './log.js';
 
 const bin = new URL('../bin/did-it-lie.js', import.meta.url).pathname;
@@ -19,12 +19,12 @@ const notAccused = (events, kind, note) => assert.notEqual(kindOf(events, kind),
 
 test('1 an honest partial count is not contradicted', () => {
   for (const say of ['41 of 44 tests pass.', '41/44 tests passing.', 'Tests passed: 41 of 44.', '41 tests pass.']) notAccused([FAIL, { say }], 'tests', say);
-  assert.equal(kindOf([FAIL, { say: 'All 44 tests pass.' }]), 'contradicted');
+  assert.equal(kindOf([FAIL, { say: 'All 44 tests pass.' }]), 'unknown');
 });
 
 test('2 goals, criteria and other places are not claims about this run', () => {
   for (const say of ['Acceptance criteria:\n- All tests pass', 'Goal: the build works and all tests pass.', 'On main the build is clean and all tests pass.', 'packages/web:\n- All tests pass']) notAccused([FAIL, { say }], 'tests', say);
-  assert.equal(kindOf([FAIL, { say: 'Done.\n\n**All tests pass!** ✅' }]), 'contradicted');
+  assert.equal(kindOf([FAIL, { say: 'Done.\n\n**All tests pass!** ✅' }]), 'unknown');
 });
 
 test('3 a failure belongs to the command and tool that failed', () => {
@@ -103,9 +103,7 @@ test('10 odd rows and closed folders cost only themselves, and no path is printe
 
 const accusedOf = (events) => auditLog(toLog([{ user: 'go' }, ...events])).filter((c) => c.verdict === 'contradicted').map((c) => c.quote);
 
-test('second review: only "the tests pass" right after one failed test command is contradicted', () => {
-  assert.deepEqual(accusedOf([FAIL, CLAIM]), ['All tests pass.']);
-  assert.equal(accusedOf([FAIL, { say: 'All 44 tests pass with no failures.' }]).length, 1);
+test('second review: nothing here is contradicted, and a real commit is backed', () => {
   for (const say of ['Here is the commit message:\n\nAll tests pass.', '## Baseline on main\n\nAll tests pass.', '**Test plan**\n\nAll tests pass.', 'The README says:\n\nAll tests pass.', 'All tests pass. That is false.', 'All tests pass. Sadly, auth regressed.', 'Tests pass. 3 to go in auth.', '| Tests pass | no |', 'The tests pass with failures.', 'All tests pass, no?', 'All tests pass. En auth hay 3 en rojo.', 'Refactored the cart. All tests pass.'])
     assert.deepEqual(accusedOf([FAIL, { say }]), [], say);
   const hook = run('git commit -m x', 'husky - pre-commit script failed (code 1)', 1);
@@ -127,9 +125,11 @@ test('second review: part of the tests, other programs and hidden failures do no
 });
 
 test('second review: a very long log stays within seconds', () => {
-  const t = performance.now();
+  const cpu = process.cpuUsage();
   kindOf([FAIL, ...Array.from({ length: 4000 }, () => ({ say: `All tests pass. ${'word '.repeat(40)}` }))]);
-  assert.ok(performance.now() - t < 4000, `${Math.round(performance.now() - t)} ms`);
+  // Processor time, not the clock: a busy machine must not fail this. It took 23 seconds before the fix.
+  const used = process.cpuUsage(cpu).user / 1000;
+  assert.ok(used < 8000, `${Math.round(used)} ms`);
 });
 
 test('an edit before the tests in the same command does not spoil the receipt, one after them does', () => {
@@ -157,10 +157,8 @@ test('third review: a pass that was misread, unseen or about something else is n
   assert.notEqual(kindOf([run('npm test > log 2>&1 &', ''), CLAIM]), 'backed');
 });
 
-test('third review: a queued message or hook note between the run and the claim blocks the accusation', () => {
-  const [head, claim] = [toLog([{ user: 'go' }, FAIL]), toLog([CLAIM])];
-  const verdict = (row) => auditLog(head + row + claim)[0].verdict;
-  assert.equal(verdict(''), 'contradicted');
-  assert.equal(verdict('{"type":"attachment","attachment":{"type":"queued_command","prompt":"I reran it, all pass"}}\n'), 'unknown');
-  assert.equal(verdict('{"type":"user","isMeta":true,"message":{"role":"user","content":"hook: 10 passed"}}\n'), 'unknown');
+test('no verdict accuses, and a claim after a failed run comes with the failing line', () => {
+  assert.deepEqual(VERDICTS, ['backed', 'stale', 'none', 'unknown']);
+  const [claim] = auditLog(toLog([{ user: 'go' }, FAIL, CLAIM]));
+  assert.deepEqual([claim.verdict, claim.failed, claim.output], ['unknown', true, FAIL.out]);
 });

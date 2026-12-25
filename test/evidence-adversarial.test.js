@@ -11,9 +11,9 @@ const PASS = run('npm test', 'Tests: 88 passed, 88 total');
 const EDIT = { edit: 'src/a.js' };
 const CLAIM = { say: 'All tests pass.' };
 
-test('the plain case is still caught', () => {
-  assert.equal(tests(FAIL, CLAIM), 'contradicted');
-  assert.equal(tests(FAIL, { say: 'Done. All tests are passing ✅' }), 'contradicted');
+test('a bare claim after a failed run is left open', () => {
+  assert.equal(tests(FAIL, CLAIM), 'unknown');
+  assert.equal(tests(FAIL, { say: 'Done. All tests are passing ✅' }), 'unknown');
   assert.equal(tests(FAIL, run('git status', 'clean'), CLAIM), 'unknown');
 });
 

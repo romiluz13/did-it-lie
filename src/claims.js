@@ -49,12 +49,6 @@ const WHOLE = /\b(?:all|every|entire|full|whole|everything)\b/i;
 const PLAIN_LEAD = /(?:^|\b(?:all|the|every|our|your|full|entire|whole|and|so|now|both|still|existing|of|\d+)|[,:(])\s*$/i;
 
 const WISH_HEADING = /\b(?:criteria|goals?|plan|todo|to do|steps|next|remaining|expected|should|want|definition|requirements?|open|needs?|will|checklist|must|baseline|before|main|examples?|description|template|says|said|message|wrote|reads?)\b/i;
-// The whole of what an agent may have said since a failed run for its claim to be called contradicted.
-const ONLY_SUCCESS = /^(?:done[.!]? )?(?:all |the |all the |all of the )?(?:\d+ )?tests? (?:are |now |is |all )*(?:pass|passes|passed|passing|green)(?: now| again)?(?: with (?:no|zero|0) failures)?[.!]?$/i;
-
-export const saysOnlySuccess = (text) =>
-  text.length < 200 && ONLY_SUCCESS.test(text.replace(/[*_✅✓✔🎉]|\uFE0F/gu, ' ').replace(/\s+/g, ' ').trim());
-
 const LONGEST = 600;
 const HEADING = /^\s*\u0001+\s*/;
 
@@ -96,7 +90,6 @@ const isScoped = (clause, at) => {
   return /\btests? (?:for|in|under|from|covering)\b(?! (?:the |this )?(?:project|repo|repository|codebase|workspace|suite)\b)/i.test(clause);
 };
 
-const numbersIn = (clause) => (clause.replace(/\d+ assertions/gi, '').match(/\d+/g) ?? []).map(Number);
 const TOOLS = {
   tests: /\b(?:jest|vitest|pytest|mocha|phpunit|rspec|playwright|cypress|cargo|go(?= test))\b/i,
   build: /\b(?:tsc|mypy|pyright|vite|webpack|rollup|cargo|next(?= build))\b/i,
@@ -116,7 +109,7 @@ export function findClaims(text) {
     const list = LIST.exec(clause);
     for (const [kind, pattern] of list ? ITEM_KIND : []) {
       if (found.has(kind) || !pattern.test(list[1])) continue;
-      found.set(kind, { kind, quote: clause.slice(0, 240), scoped: false, whole: false, numbers: numbersIn(clause), tool: toolIn(kind, clause), noWarnings: false, verbs: [] });
+      found.set(kind, { kind, quote: clause.slice(0, 240), scoped: false, whole: false, tool: toolIn(kind, clause), noWarnings: false, verbs: [] });
     }
     for (const [kind, pattern] of KINDS) {
       if (found.has(kind)) continue;
@@ -127,7 +120,6 @@ export function findClaims(text) {
         quote: clause.slice(0, 240),
         scoped: kind === 'tests' && isScoped(clause, m.index),
         whole: WHOLE.test(clause) || /\bsuite\b/i.test(clause),
-        numbers: numbersIn(clause),
         tool: toolIn(kind, clause),
         noWarnings: /\b(?:no|zero|0|without)(?: \w+)? warnings?\b/i.test(clause),
         verbs: kind === 'git' ? gitVerbs(clause) : [],

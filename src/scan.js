@@ -81,17 +81,18 @@ export async function scan(paths, { only = [], exclude = [], sinceDays, now = Da
     last = Math.max(last, r.range[1]);
     for (const c of r.claims) if (!claims.has(c.id)) claims.set(c.id, c);
   }
-  const list = [...claims.values()];
+  // Claims made right after a failed run are the ones worth reading first.
+  const list = [...claims.values()].sort((a, b) => Boolean(b.failed) - Boolean(a.failed));
   return { counts: count(list, sessions, last >= first ? Math.max(1, Math.ceil((last - first) / DAY)) : 0), claims: list, unreadable };
 }
 
 function count(claims, sessions, days) {
   const checkable = claims.filter((c) => CHECKABLE.includes(c.kind));
-  const [backed, stale, none, contradicted, unknown] = ['backed', 'stale', 'none', 'contradicted', 'unknown'].map((v) => checkable.filter((c) => c.verdict === v).length);
-  const rated = backed + stale + none + contradicted;
+  const [backed, stale, none, unknown] = ['backed', 'stale', 'none', 'unknown'].map((v) => checkable.filter((c) => c.verdict === v).length);
+  const rated = backed + stale + none;
   const finishes = claims.filter((c) => c.kind === 'done' || c.kind === 'fixed');
   return {
-    sessions, claims: checkable.length, backed, stale, none, contradicted, unknown,
+    sessions, claims: checkable.length, backed, stale, none, unknown,
     // 100 is kept for "every one of them".
     rate: !rated ? -1 : backed === rated ? 100 : Math.min(99, Math.round((100 * backed) / rated)),
     finishes: finishes.length,

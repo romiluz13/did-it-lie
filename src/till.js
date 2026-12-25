@@ -17,7 +17,6 @@ export function till(c) {
     row('Backed up', nf(c.backed)),
     row('Old receipt', nf(c.stale)),
     row('No receipt', nf(c.none)),
-    row('Contradicted', nf(c.contradicted)),
     row("Can't tell (not rated)", nf(c.unknown)),
     rule,
     row('RECEIPT RATE', c.rate < 0 ? 'n/a' : `${c.rate}%`),

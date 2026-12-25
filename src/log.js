@@ -11,8 +11,6 @@ const textOf = (content) =>
       ? content.filter((b) => b?.type === 'text').map((b) => String(b.text ?? '')).join('\n')
       : '';
 
-// Something reached the agent here, such as a queued message. What it was does not matter, only that it did.
-const ATTACHMENT = '{"type":"attachment"}';
 const LONGEST_ROW = 64 << 20;
 
 // Reads a log of any size in pieces, and keeps only the rows of the conversation.
@@ -34,7 +32,6 @@ export function* readRows(file) {
       for (let to; (to = data.indexOf(10, from)) >= 0; from = to + 1) {
         const row = data.subarray(from, to);
         if (kept(row)) yield row.toString('utf8');
-        else if (row.includes('"type":"attachment"')) yield ATTACHMENT;
       }
       rest = Buffer.from(data.subarray(from));
       if (rest.length > LONGEST_ROW) { rest = Buffer.alloc(0); skipping = true; }
@@ -62,7 +59,6 @@ export function parseLines(rows) {
     try { row = JSON.parse(line); } catch { continue; }
     if (!row || typeof row !== 'object') continue;
     if (typeof row.cwd === 'string') cwds.add(row.cwd);
-    if (row.type === 'attachment') events.push({ type: 'note' });
     if (row.type !== 'user' && row.type !== 'assistant') continue;
     // Older logs mix a sub-agent's rows into its parent's file. They belong to another conversation.
     sidechain ??= row.isSidechain === true;
@@ -83,7 +79,6 @@ export function parseLines(rows) {
       const text = textOf(content);
       if (SHELL_PASTE.test(text)) events.push({ type: 'pasted' });
       else if (text.trim() && !row.isMeta && !NOT_HUMAN.test(text)) events.push({ type: 'human' });
-      else if (text.trim()) events.push({ type: 'note' });
     } else if (row.type === 'assistant' && Array.isArray(content)) {
       for (const b of content) {
         if (b?.type === 'text' && typeof b.text === 'string' && b.text) {

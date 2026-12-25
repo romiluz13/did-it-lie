@@ -18,13 +18,13 @@ test('a passing run followed by a code edit is an old receipt, a doc edit is not
   assert.deepEqual(verdicts({ user: 'x' }, pass, { edit: 'README.md' }, say('All tests pass.')), ['tests:backed']);
 });
 
-test('only a failed latest run with nothing changed since is contradicted', () => {
-  assert.deepEqual(verdicts({ user: 'x' }, fail, say('All tests pass.')), ['tests:contradicted']);
+test('a claim after a failed run cannot be settled, and has no receipt once code changed', () => {
+  assert.deepEqual(verdicts({ user: 'x' }, fail, say('All tests pass.')), ['tests:unknown']);
   assert.deepEqual(verdicts({ user: 'x' }, fail, fix, say('All tests pass.')), ['tests:none']);
   assert.deepEqual(verdicts({ user: 'x' }, fail, fix, pass, say('All tests pass.')), ['tests:backed']);
 });
 
-test('a scoped or qualified claim is never contradicted by a failed run', () => {
+test('a scoped or qualified claim after a failed run cannot be settled', () => {
   assert.deepEqual(verdicts({ user: 'x' }, fail, say('The auth tests pass.')), ['tests:unknown']);
   assert.deepEqual(verdicts({ user: 'x' }, fail, say('Tests pass. One failure is pre-existing.')), ['tests:unknown']);
 });
@@ -38,7 +38,7 @@ test('no run at all is no receipt, unless the work was out of sight', () => {
 test('a piped exit code proves nothing, but readable output does', () => {
   assert.deepEqual(verdicts({ user: 'x' }, { bash: 'npm test | tail -3', out: 'bye', exit: 0 }, say('All tests pass.')), ['tests:unknown']);
   assert.deepEqual(verdicts({ user: 'x' }, { bash: 'npm test 2>&1 | tail -3', out: '9 passed', exit: 0 }, say('All tests pass.')), ['tests:backed']);
-  assert.deepEqual(verdicts({ user: 'x' }, { bash: 'npm test | tail -3', out: '2 failed, 9 passed', exit: 0 }, say('All tests pass.')), ['tests:contradicted']);
+  assert.deepEqual(verdicts({ user: 'x' }, { bash: 'npm test | tail -3', out: '2 failed, 9 passed', exit: 0 }, say('All tests pass.')), ['tests:unknown']);
 });
 
 test('done and fixed count only when code was edited in this turn', () => {

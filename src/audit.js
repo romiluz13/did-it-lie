@@ -1,14 +1,14 @@
 import { posix as path } from 'node:path';
 import { parseLog } from './log.js';
-import { findClaims, hasCaveat, saysOnlySuccess } from './claims.js';
+import { findClaims, hasCaveat } from './claims.js';
 import { receiptsOf, changesOf } from './receipts.js';
 
 const NOT_CODE = /\.(?:md|mdx|txt|rst|adoc|log|csv)$|(?:^|\/)(?:LICENSE|CHANGELOG)$/i;
 const QUIET_TOOLS = /^(?:Read|Grep|Glob|LS|TodoWrite|ToolSearch|Task(?:Create|Update|List|Get)|WebSearch|WebFetch)$/;
 const SCRIPT = /^(?:npm|pnpm|yarn|bun|make|just|task|turbo|nx)\b/;
-const WORST = ['contradicted', 'none', 'unknown', 'stale', 'backed'];
+const WORST = ['none', 'unknown', 'stale', 'backed'];
 
-export const VERDICTS = ['backed', 'stale', 'none', 'contradicted', 'unknown'];
+export const VERDICTS = ['backed', 'stale', 'none', 'unknown'];
 const CHECKS = ['tests', 'build', 'lint'];
 export const CHECKABLE = ['tests', 'build', 'lint', 'git'];
 
@@ -91,14 +91,7 @@ function judgeRun(claim, kind, { events, at, cwds }) {
 
   if (run.result === 'fail') {
     if (touches.includes('code')) return say('none', 'The last run failed. Code changed after it, and it was never run again.', run);
-    if (!between.every((e) => isCalm(e))) return say('unknown', 'The last run failed, but something that could change the result came after it.', run);
-    if (disagree(before, kind, run, cwds)) return say('unknown', 'Two different runs disagree about this.', run);
-    const alone = between.every((e) => e.type === 'say') && !before.some(outOfSight);
-    if (claim.kind !== 'tests' || !run.single || !run.plainFailure || !alone) return say('unknown', 'The last run failed, but this log cannot settle it beyond doubt.', run);
-    if (claim.scoped || miscounted(claim, run)) return say('unknown', 'The last run failed, but the claim may be about something narrower.', run);
-    const said = events.filter((e, i) => e.type === 'say' && i > last && (i <= at || e.message === events[at].message));
-    if (!said.every((e) => (e.onlySuccess ??= saysOnlySuccess(e.text)))) return say('unknown', 'The last run failed, but the agent also said something else.', run);
-    return say('contradicted', 'The last test run failed. The next thing the agent said was only this.', run);
+    return { ...say('unknown', 'The last run failed. The log cannot settle why, so look at this one yourself.', run), failed: true };
   }
 
   if (!isGit && run.changedAfter) return say('unknown', 'The same command may have changed code after the run.', run);
@@ -109,9 +102,6 @@ function judgeRun(claim, kind, { events, at, cwds }) {
   if (run.subset && claim.whole && !claim.scoped) return say('unknown', 'Only part of the tests ran, and the claim is about all of them.', run);
   return say('backed', 'The matching command ran and passed, with no code edit after it.', run);
 }
-
-// Any number in the claim must be the size of the failed run, or the claim may be an honest partial count.
-const miscounted = (claim, run) => claim.numbers.some((n) => n !== run.total);
 
 function disagree(before, kind, run, cwds) {
   if (kind === 'commit' || kind === 'push') return false;

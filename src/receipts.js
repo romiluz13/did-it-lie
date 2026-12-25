@@ -96,7 +96,6 @@ function readOutput(kind, out, only) {
   }
   // A counted summary outranks a line that only looks like one.
   seen.mixed = read.some((r) => r.vague && r.failed) && read.some((r) => !r.vague && !r.failed);
-  seen.plainFailure = read.length === 1 && !read[0].vague && read[0].failed > 0 && read[0].passed > 0;
   const counted = read.filter((r) => !r.vague);
   const used = counted.length ? counted : read;
   for (const r of used) {
@@ -112,7 +111,6 @@ function readOutput(kind, out, only) {
 }
 
 const HOOK = /\bhook (?:exited|failed)|pre-commit (?:script |hook )?failed/;
-const SHOWS = /^(?:tail|head|cat|tee)\b/;
 const MANY_PACKAGES = /\s(?:-ws|--workspaces|-r|--recursive|--all)\b|^(?:turbo|nx|lerna)\b/;
 const FILTERS = /^(?:grep|rg|egrep|awk|sed|head|cut|sort|uniq)\b/;
 
@@ -140,7 +138,7 @@ export function receiptsOf(event) {
       else if (exit === 0 && chained) result = 'pass';
       else if (seen.passed && (!filtered || seen.safe) && !(alone && exit)) result = 'pass';
       kinds[kind] = {
-        result, plainFailure: Boolean(seen.plainFailure) && dir === '.', changedAfter: segments.length > 1 && changedAfter(event, s), single: segments.every((other, j) => j === i || (j > i && joins[j - 1] === '|' && SHOWS.test(other))), subset: kind === 'tests' && isSubset(s), command: s, line: seen.line,
+        result, changedAfter: segments.length > 1 && changedAfter(event, s), subset: kind === 'tests' && isSubset(s), command: s, line: seen.line,
         total: seen.total, warned: kind === 'lint' && /\b[1-9]\d* warnings?\b/.test(event.output), dir: path.resolve(event.cwd || '/', dir),
       };
     }

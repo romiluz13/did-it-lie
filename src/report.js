@@ -3,7 +3,6 @@ import { renderCard } from './card.js';
 const PAGE = 300;
 
 const VERDICTS = [
-  ['contradicted', 'Contradicted'],
   ['none', 'No receipt'],
   ['stale', 'Old receipt'],
   ['unknown', "Can't tell"],
@@ -112,13 +111,11 @@ h1{font:700 1.9rem/1 var(--mono);transform:scaleY(1.3);transform-origin:0 0;lett
 .claims{list-style:none;scroll-margin-top:9rem}
 .claim{display:grid;grid-template-columns:8.5rem minmax(0,1fr);gap:.25rem 1.25rem;padding:1.25rem 0;border-bottom:2px dotted var(--line)}
 .verdict{font-weight:700;padding-top:.1rem}
-[data-verdict=contradicted] .verdict{color:var(--red)}
 [data-verdict=unknown] .verdict,[data-verdict=backed] .verdict{font-weight:500}
 blockquote{font-size:1.15rem;line-height:1.4;font-weight:600}
 blockquote,.why,.where,code{overflow-wrap:anywhere;unicode-bidi:isolate}
 .why{margin-top:.25rem}
 .evidence{margin-top:.75rem;background:#fff;border-left:4px solid var(--ink);padding:.6rem .9rem;display:grid;gap:.35rem}
-[data-verdict=contradicted] .evidence{border-color:var(--red)}
 .evidence p{display:grid;grid-template-columns:5rem minmax(0,1fr);gap:.5rem}
 .evidence span{color:var(--soft);font-size:.85rem;padding-top:.1rem}
 code{font:.875rem/1.5 var(--mono);white-space:pre-wrap}

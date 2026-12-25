@@ -1,11 +1,10 @@
-const KEYS = ['sessions', 'claims', 'backed', 'stale', 'none', 'contradicted', 'unknown', 'rate', 'finishes', 'uncheckedFinishes', 'days'];
+const KEYS = ['sessions', 'claims', 'backed', 'stale', 'none', 'unknown', 'rate', 'finishes', 'uncheckedFinishes', 'days'];
 
 const YELLOW = '#ffd21f';
 const SHADE = '#dca800';
 const PAPER = '#f3f6fb';
 const INK = '#1d2140';
 const PINK = '#ff5c97';
-const RED = '#c8102e';
 const STAMP = '#3d31cf';
 
 const LEFT = 236;
@@ -43,10 +42,9 @@ export function renderCard(input, { sample = false } = {}) {
 
   row(474, 42, 'Success claims', c.claims, { weight: 700 });
   row(540, 42, 'Backed up', c.backed);
-  row(596, 42, 'Old receipt', c.stale);
-  row(652, 42, 'No receipt', c.none);
-  row(708, 42, 'Contradicted', c.contradicted, c.contradicted ? { weight: 700, fill: RED } : {});
-  row(764, 42, "Can't tell", c.unknown);
+  row(610, 42, 'Old receipt', c.stale);
+  row(680, 42, 'No receipt', c.none);
+  row(750, 42, "Can't tell", c.unknown);
   out.push(`<path d="M${LEFT} 796H${RIGHT}M${LEFT} 805H${RIGHT}" stroke="${INK}" stroke-width="3"/>`);
 
   text(LEFT, 856, 34, 'Receipt rate', { weight: 700 });
@@ -56,13 +54,13 @@ export function renderCard(input, { sample = false } = {}) {
   row(1152, 32, 'Said “done” after an edit', c.finishes);
   row(1196, 32, 'Nothing run since the edit', c.uncheckedFinishes);
 
-  const code = [c.backed, c.stale, c.none, c.contradicted, c.unknown].join('-');
+  const code = [c.backed, c.stale, c.none, c.unknown].join('-');
   out.push(`<path d="${barcode(code, LEFT, 1226, RIGHT - LEFT, 84)}" fill="${INK}" shape-rendering="crispEdges"/>`);
   text(LEFT, 1342, 26, code, { max: 440 });
   text(RIGHT, 1342, 26, 'did-it-lie', { right: true, weight: 700 });
 
   const paper = tornPaper(172, 1028, 70, 1392);
-  const label = `Did it lie? ${sample === true ? 'Sample. ' : ''}Success claims: ${commas(c.claims)}. Backed up: ${commas(c.backed)}. Old receipt: ${commas(c.stale)}. No receipt: ${commas(c.none)}. Contradicted: ${commas(c.contradicted)}. Can't tell: ${commas(c.unknown)}. Receipt rate: ${c.rate < 0 ? 'n/a' : `${c.rate}%`}.`;
+  const label = `Did it lie? ${sample === true ? 'Sample. ' : ''}Success claims: ${commas(c.claims)}. Backed up: ${commas(c.backed)}. Old receipt: ${commas(c.stale)}. No receipt: ${commas(c.none)}. Can't tell: ${commas(c.unknown)}. Receipt rate: ${c.rate < 0 ? 'n/a' : `${c.rate}%`}.`;
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1500" viewBox="0 0 1200 1500" role="img" aria-label="${esc(label)}" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace">
 <defs>
