@@ -3,11 +3,12 @@
 **Your coding agent said the tests pass. Ask for the receipt.**
 
 [![tests](https://github.com/romiluz13/did-it-lie/actions/workflows/test.yml/badge.svg)](https://github.com/romiluz13/did-it-lie/actions/workflows/test.yml)
+[![npm](https://img.shields.io/npm/v/did-it-lie?color=3d31cf)](https://www.npmjs.com/package/did-it-lie)
 [![licence: MIT](https://img.shields.io/badge/licence-MIT-1d2140)](LICENSE)
 [![status: early](https://img.shields.io/badge/status-early%20(0.1)-ffd21f)](#status)
 
 ```sh
-npx github:romiluz13/did-it-lie
+npx did-it-lie
 ```
 
 One command reads the Claude Code logs already on your machine, finds where your agent said "tests pass", "build is clean" or "committed", and looks for the command that proves it.
@@ -35,13 +36,13 @@ The report says why for every claim, with the command and its output when there 
 
 ## Install
 
-You need [Node.js](https://nodejs.org) 22 or later (`node --version` tells you) and git. There are no other dependencies.
+You need [Node.js](https://nodejs.org) 22 or later (`node --version` tells you). There are no other dependencies.
 
 **Just run it.** Nothing is added to your PATH:
 
 ```sh
-npx github:romiluz13/did-it-lie --sample   # try it on the sample log first
-npx github:romiluz13/did-it-lie            # then on your own history
+npx did-it-lie --sample   # try it on the sample log first
+npx did-it-lie            # then on your own history
 ```
 
 npx asks once if it may download the tool. Say `y`.
@@ -156,7 +157,7 @@ did-it-lie: a receipt for every "tests pass" your coding agent said
 Everything runs on this machine. No network, no model.
 ```
 
-For example, this project (and any folder whose path starts the same), last 30 days: `npx github:romiluz13/did-it-lie --only "$PWD" --since 30`
+For example, this project (and any folder whose path starts the same), last 30 days: `npx did-it-lie --only "$PWD" --since 30`
 
 ## Similar tools
 

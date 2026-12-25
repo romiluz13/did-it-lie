@@ -13,7 +13,7 @@ Enter
 Sleep 1s
 Show
 Sleep 600ms
-Type "npx github:romiluz13/did-it-lie --sample --counts"
+Type "npx did-it-lie --sample --counts"
 Sleep 400ms
 Enter
 Sleep 6s
