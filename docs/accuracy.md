@@ -14,7 +14,7 @@ Three sets of short synthetic logs, each written and labelled by an AI agent tha
 
 The version measured above had a fifth verdict, "contradicted", for a claim made after a failed run. On the sets it was wrong once. Then three reviews in a row made it accuse an honest agent: an honest partial count, a goal under a heading, a failure from another command, a passing run that logged a line starting with FAIL, a test broken on purpose to prove that it can fail. Each fix closed the listed cases and the next review found new ones.
 
-Narrowed until it was nearly safe, it caught none of the 21 claims the labellers had called contradicted. So it was removed. Those claims are now "can't tell", or "no receipt" when code changed after the failure and nothing was run again. The report lists claims made after a failed run first, with the failing line.
+Narrowed until it was nearly safe, it caught none of the 21 claims the labellers had called contradicted. So it was removed. Most of those claims are now "can't tell", or "no receipt" when code changed after the failure and nothing was run again. The report lists claims made after a failed run first, with the failing line.
 
 The labels were not changed. Against them, the current version gets 34 of 40, 31 of 40 and 37 of 43, on cases it has already seen. 21 labels say contradicted and can no longer be matched.
 

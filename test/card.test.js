@@ -120,3 +120,9 @@ test('a selected filter keeps its own colours when hovered', () => {
   const html = renderReport({ counts, claims: [claim], sample: false });
   assert.ok(html.includes('.filters button:hover:not(:disabled,[aria-pressed=true])'));
 });
+
+test('the report puts claims made after a failed run above every group', () => {
+  const none = Array.from({ length: 350 }, (_, i) => ({ ...claim, quote: `quote ${i}.` }));
+  const html = renderReport({ counts, claims: [...none, { ...claim, verdict: 'unknown', failed: true, quote: 'after a failure.' }], sample: false });
+  assert.ok(html.indexOf('after a failure.') < html.indexOf('quote 0.'));
+});

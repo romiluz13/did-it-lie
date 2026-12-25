@@ -76,7 +76,7 @@ function tally(line) {
 }
 
 function readOutput(kind, out, only) {
-  const seen = { failed: 0, passed: 0, clean: 0, total: NaN, line: '', safe: false };
+  const seen = { failed: 0, passed: 0, clean: 0, line: '', safe: false };
   const lines = out.split('\n').map((l) => l.slice(0, 500).replace(/\x1b\[[\d;]*m/g, ''));
   if (kind !== 'tests') {
     const good = lines.find((l) => PASSED_LINE[kind]?.test(l));
@@ -105,7 +105,6 @@ function readOutput(kind, out, only) {
     if (r.zeroShown || (r.passed && !r.alone)) seen.safe = true;
   }
   seen.line = (used.find((r) => r.failed) ?? used[0])?.line ?? '';
-  if (counted.length) seen.total = seen.failed + seen.passed;
   if (!used.length && lines.some((l) => /\[no test files\]|\bno tests? (?:found|ran|to run|collected)|collected 0 items/i.test(l))) seen.nothingRan = true;
   return seen;
 }
@@ -139,7 +138,7 @@ export function receiptsOf(event) {
       else if (seen.passed && (!filtered || seen.safe) && !(alone && exit)) result = 'pass';
       kinds[kind] = {
         result, changedAfter: segments.length > 1 && changedAfter(event, s), subset: kind === 'tests' && isSubset(s), command: s, line: seen.line,
-        total: seen.total, warned: kind === 'lint' && /\b[1-9]\d* warnings?\b/.test(event.output), dir: path.resolve(event.cwd || '/', dir),
+        warned: kind === 'lint' && /\b[1-9]\d* warnings?\b/.test(event.output), dir: path.resolve(event.cwd || '/', dir),
       };
     }
   });

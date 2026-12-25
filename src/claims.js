@@ -129,7 +129,7 @@ export function findClaims(text) {
   return [...found.values()];
 }
 
-// Any hint that the agent spoke about a failure. Too wide on purpose: it can only withdraw an accusation.
+// Any hint that the agent spoke about a failure. Too wide on purpose.
 export const hasCaveat = (text) =>
   /\b(fail\w*|pre-?existing|except|flak\w*|known|still|skipp?\w*|unrelated|broken?|breaks?|(?:could|did|does|do|has|have|is|are|was|were|wo|ca)(?:n't| not)|cannot|not|red|reject\w*|tim(?:e|es|ed|ing) ?-?out|crash\w*|stuck|hang\w*|hung|errors?|errored|problems?|issues?|however|only|some|most|almost|nearly|two|three|four|five|few|remain\w*|left|look (?:at|into)|investigat\w*|todo|blocked|missing|wrong|there before|old|other than|apart from|aside)\b|[❌✗✘🔴⚠]/iu.test(
     text.replace(/’/g, "'").replace(/\b(?:no|zero|0|without|without any) (?:tests? |lint |type )?(?:fail(?:ures?|ed|ing)?|skipped|errors?|problems?|issues?)\b/gi, ''),

@@ -42,7 +42,7 @@ export function auditEvents({ events, cwds }) {
 const inside = (file, dir) => file === dir || file.startsWith(dir.endsWith('/') ? dir : `${dir}/`);
 const rootOf = (dir, cwds) => cwds.filter((c) => inside(dir, c)).sort((a, b) => a.length - b.length)[0] ?? dir;
 const outOfSight = (e) => e.type === 'agent' || e.type === 'pasted' || (e.type === 'bash' && e.background);
-const say = (verdict, why, run) => ({ verdict, why, ...(run ? { command: run.command, output: run.line } : {}) });
+const say = (verdict, why, run) => ({ verdict, why, ...(run ? { command: run.command, output: run.line, failed: run.result === 'fail' } : {}) });
 
 // macOS names the same folder /tmp and /private/tmp.
 const real = (p) => p.replace(/^\/private(?=\/(?:tmp|var)\b)/, '');
@@ -91,7 +91,7 @@ function judgeRun(claim, kind, { events, at, cwds }) {
 
   if (run.result === 'fail') {
     if (touches.includes('code')) return say('none', 'The last run failed. Code changed after it, and it was never run again.', run);
-    return { ...say('unknown', 'The last run failed. The log cannot settle why, so look at this one yourself.', run), failed: true };
+    return say('unknown', 'The last run failed. The log cannot settle why, so look at this one yourself.', run);
   }
 
   if (!isGit && run.changedAfter) return say('unknown', 'The same command may have changed code after the run.', run);

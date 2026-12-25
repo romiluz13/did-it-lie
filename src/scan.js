@@ -81,8 +81,7 @@ export async function scan(paths, { only = [], exclude = [], sinceDays, now = Da
     last = Math.max(last, r.range[1]);
     for (const c of r.claims) if (!claims.has(c.id)) claims.set(c.id, c);
   }
-  // Claims made right after a failed run are the ones worth reading first.
-  const list = [...claims.values()].sort((a, b) => Boolean(b.failed) - Boolean(a.failed));
+  const list = [...claims.values()];
   return { counts: count(list, sessions, last >= first ? Math.max(1, Math.ceil((last - first) / DAY)) : 0), claims: list, unreadable };
 }
 

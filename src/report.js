@@ -13,7 +13,7 @@ export function renderReport({ counts, claims, sample }) {
   const known = new Map(VERDICTS);
   const verdictOf = (claim) => (known.has(claim.verdict) ? claim.verdict : 'unknown');
   const groups = VERDICTS.map(([key, label]) => ({ key, label, claims: claims.filter((c) => verdictOf(c) === key) }));
-  const rows = groups.flatMap((g) => g.claims.map((c) => ({ ...g, claim: c })));
+  const rows = groups.flatMap((g) => g.claims.map((c) => ({ ...g, claim: c }))).sort((a, b) => Boolean(b.claim.failed) - Boolean(a.claim.failed));
 
   return `<!doctype html>
 <html lang="en">
