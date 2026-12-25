@@ -109,11 +109,12 @@ test('only sample data is marked as a sample on the card', () => {
   assert.doesNotMatch(renderReport({ counts, claims: [], sample: false }), />SAMPLE</);
 });
 
-test('nobody is told to run a package that is not published', () => {
+test('the page and the README give the same command, and the card gives none', () => {
   const page = readFileSync(new URL('../site/index.html', import.meta.url), 'utf8');
   assert.doesNotMatch(renderCard(counts), /npx/);
-  assert.doesNotMatch(page, /npx/);
-  assert.match(page, /<code id="command">node bin\/did-it-lie\.js<\/code>/);
+  const [, command] = /<code id="command">([^<]+)<\/code>/.exec(page);
+  assert.match(command, /^npx \S+$/);
+  assert.ok(readFileSync(new URL('../README.md', import.meta.url), 'utf8').includes(`\n${command}\n`));
 });
 
 test('a selected filter keeps its own colours when hovered', () => {

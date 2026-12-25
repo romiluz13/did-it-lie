@@ -1,12 +1,26 @@
 {
   "name": "did-it-lie",
   "version": "0.1.0",
-  "description": "Your coding agent said \"done\". Did it lie? A till receipt for every success claim in your Claude Code logs.",
+  "description": "Your coding agent said the tests pass. Ask for the receipt. Checks every success claim in your Claude Code logs against the commands that were really run.",
   "type": "module",
-  "bin": { "did-it-lie": "bin/did-it-lie.js" },
+  "bin": {
+    "did-it-lie": "bin/did-it-lie.js"
+  },
   "files": ["bin", "src", "samples", "skills", "LICENSE", "README.md"],
-  "engines": { "node": ">=22" },
-  "scripts": { "test": "node --test test/*.test.js", "sample": "node bin/did-it-lie.js --sample" },
-  "keywords": ["claude-code", "ai-agents", "audit", "tests-pass", "cli"],
-  "license": "MIT"
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "sample": "node bin/did-it-lie.js --sample"
+  },
+  "keywords": ["claude-code", "claude", "ai-agents", "coding-agent", "ai-coding", "audit", "verification", "testing", "developer-tools", "cli"],
+  "license": "MIT",
+  "author": "Rom Iluz",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/romiluz13/did-it-lie.git"
+  },
+  "homepage": "https://romiluz13.github.io/did-it-lie/",
+  "bugs": "https://github.com/romiluz13/did-it-lie/issues"
 }

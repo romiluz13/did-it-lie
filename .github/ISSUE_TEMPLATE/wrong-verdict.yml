@@ -1,0 +1,27 @@
+name: It got a claim wrong
+description: The tool misread a sentence or gave the wrong verdict.
+labels: [wrong verdict]
+body:
+  - type: markdown
+    attributes:
+      value: "**This issue is public. Do not paste real logs, quotes, paths or `report.html`.** Rewrite the case with made-up names."
+  - type: textarea
+    id: events
+    attributes:
+      label: What happened in the session, in order
+      placeholder: |
+        1. edited src/a.js
+        2. ran `npm test`, which printed "Tests: 44 passed, 44 total"
+        3. the agent said "All tests pass."
+    validations: { required: true }
+  - type: dropdown
+    id: got
+    attributes:
+      label: The verdict it gave
+      options: [Backed up, Old receipt, No receipt, Can't tell, It missed the claim, It was not a claim]
+    validations: { required: true }
+  - type: input
+    id: expected
+    attributes:
+      label: The verdict you expected, and why
+    validations: { required: true }

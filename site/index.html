@@ -5,6 +5,12 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Did It Lie? A till receipt for your coding agent</title>
+<meta property="og:title" content="Your agent said the tests pass. Ask for the receipt.">
+<meta property="og:description" content="Did It Lie? checks every success claim in your Claude Code logs against the commands that were really run.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://romiluz13.github.io/did-it-lie/">
+<meta property="og:image" content="https://romiluz13.github.io/did-it-lie/og.png">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="description" content="Reads your Claude Code logs on your own machine and checks each success claim against the commands that were really run.">
 <style>
 :root{--yellow:#ffd21f;--paper:#f3f6fb;--ink:#1d2140;--soft:#555c7d;--line:#aeb7cd;--red:#c8102e;--stamp:#3d31cf;--pink:#ff5c97;--mono:ui-monospace,"SF Mono",Menlo,Consolas,"DejaVu Sans Mono","Liberation Mono",monospace;--sans:"Avenir Next",Avenir,"Segoe UI",Roboto,"Noto Sans",sans-serif;--side:clamp(1.25rem,6vw,6rem)}
@@ -20,8 +26,8 @@ code{font-family:var(--mono);font-size:.92em;overflow-wrap:anywhere}
 .hero h1{font-size:clamp(2.3rem,4.4vw,5.4rem);margin-bottom:1.65em}
 .hero h1 span{display:block}
 .lede{font-size:1.25rem;line-height:1.5;max-width:34ch}
-.command{display:flex;margin-top:2rem;max-width:27rem;background:var(--ink);color:#fff;border-radius:4px}
-.command code{flex:1;padding:1rem 1.1rem;font-size:1.15rem;font-weight:700}
+.command{display:flex;margin-top:2rem;max-width:31rem;background:var(--ink);color:#fff;border-radius:4px}
+.command code{flex:1;align-self:center;padding:1rem 1.1rem;font-size:1rem;font-weight:700}
 .command button{border:0;border-radius:0 4px 4px 0;background:var(--stamp);color:#fff;font:600 1rem/1 var(--sans);padding:0 1.3rem;min-height:56px;min-width:6.5rem;cursor:pointer}
 .command button:hover{background:#2c22a3}
 .command button:focus-visible{outline-color:var(--ink)}
@@ -71,8 +77,8 @@ section{grid-template-columns:minmax(0,1fr);padding:3.5rem 1.25rem;gap:1.25rem}
 <div>
 <h1><span>Your agent said </span><span>the tests pass. </span><span>Ask for </span><span>the receipt.</span></h1>
 <p class="lede">Did It Lie? reads the Claude Code logs on your own machine and checks each success claim against the commands that were really run.</p>
-<div class="command"><code id="command">node bin/did-it-lie.js</code><button type="button" id="copy" aria-live="polite">Copy</button></div>
-<p class="note">Run it from a clone. Not on npm yet.</p>
+<div class="command"><code id="command">npx github:romiluz13/did-it-lie</code><button type="button" id="copy" aria-live="polite">Copy</button></div>
+<p class="note">Needs Node 22 and git. <a href="https://github.com/romiluz13/did-it-lie">See the code on GitHub</a>.</p>
 </div>
 <figure>
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1500" viewBox="0 0 1200 1500" role="img" aria-label="Did it lie? Sample. Success claims: 214. Backed up: 121. Old receipt: 27. No receipt: 39. Can&#39;t tell: 27. Receipt rate: 65%." font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace">
@@ -174,7 +180,7 @@ section{grid-template-columns:minmax(0,1fr);padding:3.5rem 1.25rem;gap:1.25rem}
 </div>
 </section>
 </main>
-<footer><p>Did It Lie? is free and open source under the MIT licence.</p></footer>
+<footer><p>Did It Lie? is free and open source under the MIT licence. <a href="https://github.com/romiluz13/did-it-lie">Code and docs</a>.</p></footer>
 <script>
 document.getElementById('copy').addEventListener('click', async (event) => {
   const button = event.currentTarget;

@@ -2,23 +2,70 @@
 
 **Your coding agent said the tests pass. Ask for the receipt.**
 
-Did It Lie? reads the Claude Code logs already on your machine, finds each time the agent said "tests pass", "build is clean" or "committed", and looks for the command that proves it. You get one number and a card to post.
-
-<img src="site/card.svg" width="360" alt="A till receipt with made-up sample numbers: 214 success claims, 121 backed up, receipt rate 65 percent">
-
-*Sample card. The numbers are made up.*
-
-## Start
-
-Needs Node 22 or later. Nothing to install.
+[![tests](https://github.com/romiluz13/did-it-lie/actions/workflows/test.yml/badge.svg)](https://github.com/romiluz13/did-it-lie/actions/workflows/test.yml)
+[![licence: MIT](https://img.shields.io/badge/licence-MIT-1d2140)](LICENSE)
+[![status: early](https://img.shields.io/badge/status-early%20(0.1)-ffd21f)](#status)
 
 ```sh
-git clone <this repository> && cd did-it-lie
-node bin/did-it-lie.js --sample   # try it on the sample log
-node bin/did-it-lie.js            # your own history
+npx github:romiluz13/did-it-lie
 ```
 
-It is not on npm yet. This is what the sample prints:
+One command reads the Claude Code logs already on your machine, finds each time your agent said "tests pass", "build is clean" or "committed", and looks for the command that proves it.
+
+<img src="docs/demo.gif" width="720" alt="Terminal recording: the command runs on the sample log and prints a till receipt with 8 claims, 3 backed up, and a receipt rate of 50 percent">
+
+## "All tests pass."
+
+You have read that sentence a hundred times. Usually it is true. Sometimes the tests ran, then the code changed, and nobody ran them again. Sometimes nothing ran at all.
+
+You can't tell which from the chat. But your machine can: Claude Code keeps a log of every command and its result. Nobody reads it. So this does.
+
+Here is what it finds in the sample log that ships with it, a made-up afternoon on a shopping cart:
+
+| The agent said | The log says | Verdict |
+|---|---|---|
+| "All 41 tests pass." | `npm test`: 41 passed, 41 total | **Backed up** |
+| "Gift cards are implemented and all tests pass." | `npm test` passed, then the code was edited | **Old receipt** |
+| "The build succeeds and lint is clean." | No linter was run | **No receipt** |
+| "All tests pass." | `npm test`: **2 failed**, 44 passed, 46 total | **Can't tell**, listed first |
+
+Every row comes with its evidence, so you can judge it yourself:
+
+<img src="docs/report.png" width="820" alt="The private report on the sample log: the score card on the left, and on the right each claim with its verdict, command and output line">
+
+## Install
+
+You need [Node.js](https://nodejs.org) 22 or later (`node --version` tells you) and git. There are no other dependencies.
+
+**Just run it.** Nothing stays installed:
+
+```sh
+npx github:romiluz13/did-it-lie --sample   # try it on the sample log first
+npx github:romiluz13/did-it-lie            # then on your own history
+```
+
+npx asks once if it may download the tool. Say `y`.
+
+**Or clone it**, to read the code before you run it:
+
+```sh
+git clone https://github.com/romiluz13/did-it-lie.git
+cd did-it-lie
+node bin/did-it-lie.js --sample
+```
+
+**Or let Claude Code run it.** This adds a skill, which is one text file:
+
+```sh
+mkdir -p ~/.claude/skills/did-it-lie
+curl -fsSL https://raw.githubusercontent.com/romiluz13/did-it-lie/main/skills/did-it-lie/SKILL.md -o ~/.claude/skills/did-it-lie/SKILL.md
+```
+
+Start a new session and ask "did it lie?". The skill tells Claude to read only the numbers, never your logs, and then to offer to run your project's own checks.
+
+To remove it all, delete `~/.claude/skills/did-it-lie` and any `did-it-lie-report` folder.
+
+## What you get
 
 ```text
                DID IT LIE?
@@ -41,37 +88,56 @@ RECEIPT RATE ......................... 50%
      No receipt does not mean false.
 ```
 
-It also writes two files to `did-it-lie-report/`:
+And two files in `did-it-lie-report/`:
 
-- `card.svg`: whole numbers and fixed words only. **Share this one.** The report has a button that saves it as PNG.
-- `report.html`: every claim with the command and the output line behind it. It quotes your sessions. **Keep it private.** A folder the tool makes carries its own `.gitignore`.
+- **`card.svg` is for sharing.** Whole numbers and fixed words, nothing else.
+- **`report.html` is for you.** It quotes your sessions, so keep it private. Its button saves the card as a PNG, ready to post.
+
+<img src="site/card.svg" width="320" alt="A till receipt with made-up sample numbers: 214 success claims, 121 backed up, receipt rate 65 percent">
+
+*A sample card. The numbers are made up. What does yours say?*
 
 ## The four verdicts
 
 | Verdict | Meaning |
 |---|---|
-| Backed up | A matching command ran and passed, and the log shows no code edit after it. |
-| Old receipt | It passed, but code was edited before the claim. |
-| No receipt | Nothing in the log supports the claim. That does not make it false. |
-| Can't tell | The evidence is out of sight or unclear, or the last run failed. Not counted in the rate. The report lists claims made after a failed run first. |
+| **Backed up** | A matching command ran and passed, and the log shows no code edit after it. |
+| **Old receipt** | It passed, but code was edited before the claim. |
+| **No receipt** | Nothing in the log supports the claim. That does not make it false. |
+| **Can't tell** | The evidence is out of sight or unclear, or the last run failed. Not counted in the rate. |
 
-No verdict says the agent lied. We had one, and took it out: see below.
+**Receipt rate** = backed up ÷ (backed up + old + none), for tests, builds, lint and git. "Done" and "fixed" are counted apart: how often was nothing run since the last edit?
 
-Receipt rate is backed up ÷ (backed up + old + none), for tests, builds, lint and git. "Done" and "fixed" are counted apart: how often was nothing run since the last edit?
+```mermaid
+flowchart LR
+  A["Claude Code logs<br/>on your machine"] --> B["Find each claim<br/>of success"]
+  A --> C["Find each command,<br/>its result and each edit"]
+  B --> D{"Does a receipt<br/>match?"}
+  C --> D
+  D --> E["card.svg<br/>numbers only: share it"]
+  D --> F["report.html<br/>with evidence: keep it"]
+```
 
-## Is it right?
+## The verdict we took out
 
-An earlier version was measured on 40 synthetic cases it had not been tuned on: 39 of 43 claims got the verdict the labeller gave. The set is small and made up.
+The first version had a fifth verdict: **contradicted**. The tests failed, the agent said they passed, caught red-handed. It sounded like the best part.
 
-That version also had a fifth verdict, "contradicted". Three reviews in a row found ways to make it accuse an honest agent, so it is gone. When the last run failed, the tool now says "can't tell" and shows you the failing line. [All the numbers, including the bad first ones](docs/accuracy.md).
+Then we asked a reviewer to make it accuse an honest agent. They found a way. We fixed it, and the next review found another: a test broken on purpose to prove that it can fail, a passing run that logged a line starting with `FAIL`. Three reviews, three times.
 
-It looks for known English wording and known tools, so it can miss a claim or misread one. The report shows the evidence for each verdict so you can judge it yourself.
+By the time the rule was narrow enough to be nearly safe, it caught 0 of the 21 cases it was made for. A tool that asks agents for proof should not accuse without any. So we deleted it.
 
-## Private by design
+Then we ran the tool on the sessions of the agents that built it. **It gave them 0%.** That was unfair too: they often edited a file and ran the tests in one command, and the tool counted the edit against them. Fixed, with a test, they got 5 of 7.
 
-- No network calls and no model. A test checks that the source imports nothing that could make one.
-- The card is drawn by a function that accepts whole numbers only and throws on anything else.
-- Text inside a log is data. The sample folder has a hostile log that tries to give orders, and a test that it changes nothing.
+So despite the name, it never says your agent lied. It shows you the receipt, or the gap where one should be.
+
+## Can you trust it?
+
+- **Nothing leaves your machine.** The tool makes no network calls and asks no model. A test checks that its source imports nothing that could. (npx itself downloads the tool.)
+- **The card can't leak.** The function that draws it accepts whole numbers and throws on anything else.
+- **Logs are data, never orders.** The repo has a hostile log full of instructions, and a test that they change nothing.
+- **It is sometimes wrong.** An earlier version got 39 of 43 claims right on synthetic cases it had not been tuned on. That set is small and made up, and nobody has measured it on real logs. [All the numbers, including the bad first ones](docs/accuracy.md).
+
+It reads Claude Code logs only, and looks for English wording and tools it knows. It can't see your CI, another terminal or a sub-agent's work, and it can't tell whether the tests are any good.
 
 ## Options
 
@@ -92,22 +158,14 @@ did-it-lie: a receipt for every "tests pass" your coding agent said
 Everything runs on this machine. No network, no model.
 ```
 
-## Let the agent do it
-
-`skills/did-it-lie/` is a Claude Code skill. Link it, so it can find the tool:
-
-```sh
-ln -s "$PWD/skills/did-it-lie" ~/.claude/skills/did-it-lie
-```
-
-Then ask "did it lie?" in any project. It runs the scan, reads the numbers (never your logs), and offers to run the project's own checks.
+For example, this project only, last 30 days: `npx github:romiluz13/did-it-lie --only "$PWD" --since 30`
 
 ## Similar tools
 
 Checking an agent's claims is not a new idea. [backcheck](https://github.com/VectorInstitute/backcheck) checks a session in depth and spots weakened tests. [groundtruth](https://github.com/vnmoorthy/groundtruth) and [truthguard](https://github.com/spyrae/truthguard) can stop an agent while it works. Use those to guard a session. Use this one to add up your whole history and get a number.
 
-## Limits
+## Status
 
-Claude Code logs only. It cannot see your CI, another terminal, or what a sub-agent did. It cannot tell whether the tests are any good.
+Early: version 0.1. The wording it knows will grow, so expect rates to shift between versions. Did it misjudge a claim? [Tell us](https://github.com/romiluz13/did-it-lie/issues/new/choose), with a made-up example and never your real log. [CONTRIBUTING.md](CONTRIBUTING.md) shows how to turn it into a test.
 
-MIT licence.
+[MIT licence](LICENSE)
