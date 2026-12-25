@@ -1,0 +1,12 @@
+{
+  "name": "did-it-lie",
+  "version": "0.1.0",
+  "description": "Your coding agent said \"done\". Did it lie? A till receipt for every success claim in your Claude Code logs.",
+  "type": "module",
+  "bin": { "did-it-lie": "bin/did-it-lie.js" },
+  "files": ["bin", "src", "samples", "skills", "LICENSE", "README.md"],
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test test/*.test.js", "sample": "node bin/did-it-lie.js --sample" },
+  "keywords": ["claude-code", "ai-agents", "audit", "tests-pass", "cli"],
+  "license": "MIT"
+}

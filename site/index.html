@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Did It Lie? A till receipt for your coding agent</title>
+<meta name="description" content="Reads your Claude Code logs on your own machine and checks each success claim against the commands that were really run.">
+<style>
+:root{--yellow:#ffd21f;--paper:#f3f6fb;--ink:#1d2140;--soft:#555c7d;--line:#aeb7cd;--red:#c8102e;--stamp:#3d31cf;--pink:#ff5c97;--mono:ui-monospace,"SF Mono",Menlo,Consolas,"DejaVu Sans Mono","Liberation Mono",monospace;--sans:"Avenir Next",Avenir,"Segoe UI",Roboto,"Noto Sans",sans-serif;--side:clamp(1.25rem,6vw,6rem)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:1.125rem/1.55 var(--sans)}
+h1,h2,h3,p,ul,dl,dd,figure{margin:0;padding:0}
+a{color:inherit;text-underline-offset:.2em}
+a:focus-visible,button:focus-visible{outline:3px solid var(--stamp);outline-offset:3px}
+h1,h2{font-family:var(--mono);font-weight:700;letter-spacing:-.05em;line-height:.86;transform:scaleY(1.35);transform-origin:0 0;text-wrap:balance}
+code{font-family:var(--mono);font-size:.92em;overflow-wrap:anywhere}
+
+.hero{background:var(--yellow);padding:0 var(--side) 3rem;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,min(46vw,76vh));gap:clamp(2rem,5vw,5rem);align-items:center;min-height:100vh}
+.hero h1{font-size:clamp(2.3rem,4.4vw,5.4rem);margin-bottom:1.65em}
+.hero h1 span{display:block}
+.lede{font-size:1.25rem;line-height:1.5;max-width:34ch}
+.command{display:flex;margin-top:2rem;max-width:27rem;background:var(--ink);color:#fff;border-radius:4px}
+.command code{flex:1;padding:1rem 1.1rem;font-size:1.15rem;font-weight:700}
+.command button{border:0;border-radius:0 4px 4px 0;background:var(--stamp);color:#fff;font:600 1rem/1 var(--sans);padding:0 1.3rem;min-height:56px;min-width:6.5rem;cursor:pointer}
+.command button:hover{background:#2c22a3}
+.command button:focus-visible{outline-color:var(--ink)}
+.note code{white-space:nowrap}
+.note{margin-top:.8rem;font-size:1rem;max-width:42ch}
+figure svg{display:block;width:100%;height:auto}
+figcaption{text-align:center;font-weight:600;font-size:1rem;margin-top:-.5rem}
+
+section{padding:5.5rem var(--side);display:grid;grid-template-columns:minmax(0,17rem) minmax(0,1fr);gap:2rem clamp(2rem,6vw,6rem)}
+h2{font-size:clamp(1.8rem,2.6vw,2.3rem);padding-bottom:.6em}
+section p{max-width:62ch}
+.verdicts>div{display:grid;grid-template-columns:11rem minmax(0,1fr);gap:.25rem 2rem;padding:1.4rem 0;border-bottom:3px dotted var(--line)}
+.verdicts>div:first-child{padding-top:0}
+dt{font:700 1.2rem/1.4 var(--mono)}
+.verdicts q{font-weight:600}
+.verdicts dd span{display:block;color:var(--soft)}
+.contradicted dt{color:var(--red)}
+.accuracy{margin-top:2rem;font-weight:600}
+
+.leaves{background:var(--pink)}
+.leaves .big{font-size:1.5rem;line-height:1.4;font-weight:600;max-width:34ch}
+.files{display:grid;grid-template-columns:1fr 1fr;gap:2rem;margin-top:2.5rem}
+.files h3{font:700 1.15rem/1.4 var(--mono);border-top:3px dashed var(--ink);padding-top:1rem}
+.cannot ul{padding-left:1.2em;max-width:62ch}
+.cannot li{margin-bottom:.9rem;padding-left:.3rem}
+.others{padding-top:0}
+.others p+p{margin-top:1rem}
+footer{background:var(--ink);color:#fff;padding:2rem var(--side)}
+
+@media (max-width:860px){
+.hero{grid-template-columns:minmax(0,1fr);padding:0 1.25rem 2.5rem;gap:2rem;min-height:0}
+.hero figure{order:-1;margin:0 -1.25rem}
+.hero h1{font-size:clamp(2.1rem,10vw,3.4rem)}
+section{grid-template-columns:minmax(0,1fr);padding:3.5rem 1.25rem;gap:1.25rem}
+.others{padding-top:0}
+.verdicts>div,.files{grid-template-columns:minmax(0,1fr)}
+}
+@media (prefers-reduced-motion:no-preference){
+.dil-roll{animation:print 1.5s steps(26) both}
+.dil-stamp{transform-box:fill-box;transform-origin:center;animation:stamp .18s 1.75s cubic-bezier(.3,0,.8,.4) both}
+@keyframes print{from{transform:translateY(-1360px)}}
+@keyframes stamp{from{transform:scale(1.7);opacity:0}}
+}
+</style>
+</head>
+<body>
+<main>
+<div class="hero">
+<div>
+<h1><span>Your agent said </span><span>the tests pass. </span><span>Ask for </span><span>the receipt.</span></h1>
+<p class="lede">Did It Lie? reads the Claude Code logs on your own machine and checks each success claim against the commands that were really run.</p>
+<div class="command"><code id="command">npx did-it-lie</code><button type="button" id="copy" aria-live="polite">Copy</button></div>
+<p class="note">not on npm yet: run it from a clone with <code>node bin/did-it-lie.js</code></p>
+</div>
+<figure>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1500" viewBox="0 0 1200 1500" role="img" aria-label="Did it lie? Success claims: 214. Backed up: 121. Old receipt: 27. No receipt: 39. Contradicted: 4. Can&#39;t tell: 23. Receipt rate: 63%." font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace">
+<defs>
+<clipPath id="dil-below"><path d="M0 84H1200V1500H0Z"/></clipPath>
+<clipPath id="dil-paper"><path d="M172 70H1028V1392L1016.74 1415L1005.47 1393L994.21 1416L982.95 1393.5L971.68 1417L960.42 1394L949.16 1418L937.89 1394.5L926.63 1408L915.37 1389.5L904.11 1409L892.84 1390L881.58 1410L870.32 1390.5L859.05 1411L847.79 1391L836.53 1412L825.26 1391.5L814 1413L802.74 1392L791.47 1414L780.21 1392.5L768.95 1415L757.68 1393L746.42 1416L735.16 1393.5L723.89 1417L712.63 1394L701.37 1418L690.11 1394.5L678.84 1408L667.58 1389.5L656.32 1409L645.05 1390L633.79 1410L622.53 1390.5L611.26 1411L600 1391L588.74 1412L577.47 1391.5L566.21 1413L554.95 1392L543.68 1414L532.42 1392.5L521.16 1415L509.89 1393L498.63 1416L487.37 1393.5L476.11 1417L464.84 1394L453.58 1418L442.32 1394.5L431.05 1408L419.79 1389.5L408.53 1409L397.26 1390L386 1410L374.74 1390.5L363.47 1411L352.21 1391L340.95 1412L329.68 1391.5L318.42 1413L307.16 1392L295.89 1414L284.63 1392.5L273.37 1415L262.11 1393L250.84 1416L239.58 1393.5L228.32 1417L217.05 1394L205.79 1418L194.53 1394.5L183.26 1408L172 1392Z"/></clipPath>
+<filter id="dil-worn" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.045 0.06" numOctaves="3" seed="11" result="t"/><feColorMatrix in="t" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -9 6.9" result="m"/><feComposite in="SourceGraphic" in2="m" operator="in"/></filter>
+</defs>
+<rect width="1200" height="1500" fill="#ffd21f"/>
+<rect x="120" y="58" width="960" height="52" rx="26" fill="#1d2140"/>
+<g clip-path="url(#dil-below)"><g class="dil-roll">
+<path d="M172 70H1028V1392L1016.74 1415L1005.47 1393L994.21 1416L982.95 1393.5L971.68 1417L960.42 1394L949.16 1418L937.89 1394.5L926.63 1408L915.37 1389.5L904.11 1409L892.84 1390L881.58 1410L870.32 1390.5L859.05 1411L847.79 1391L836.53 1412L825.26 1391.5L814 1413L802.74 1392L791.47 1414L780.21 1392.5L768.95 1415L757.68 1393L746.42 1416L735.16 1393.5L723.89 1417L712.63 1394L701.37 1418L690.11 1394.5L678.84 1408L667.58 1389.5L656.32 1409L645.05 1390L633.79 1410L622.53 1390.5L611.26 1411L600 1391L588.74 1412L577.47 1391.5L566.21 1413L554.95 1392L543.68 1414L532.42 1392.5L521.16 1415L509.89 1393L498.63 1416L487.37 1393.5L476.11 1417L464.84 1394L453.58 1418L442.32 1394.5L431.05 1408L419.79 1389.5L408.53 1409L397.26 1390L386 1410L374.74 1390.5L363.47 1411L352.21 1391L340.95 1412L329.68 1391.5L318.42 1413L307.16 1392L295.89 1414L284.63 1392.5L273.37 1415L262.11 1393L250.84 1416L239.58 1393.5L228.32 1417L217.05 1394L205.79 1418L194.53 1394.5L183.26 1408L172 1392Z" transform="translate(18 16)" fill="#dca800"/>
+<path d="M172 70H1028V1392L1016.74 1415L1005.47 1393L994.21 1416L982.95 1393.5L971.68 1417L960.42 1394L949.16 1418L937.89 1394.5L926.63 1408L915.37 1389.5L904.11 1409L892.84 1390L881.58 1410L870.32 1390.5L859.05 1411L847.79 1391L836.53 1412L825.26 1391.5L814 1413L802.74 1392L791.47 1414L780.21 1392.5L768.95 1415L757.68 1393L746.42 1416L735.16 1393.5L723.89 1417L712.63 1394L701.37 1418L690.11 1394.5L678.84 1408L667.58 1389.5L656.32 1409L645.05 1390L633.79 1410L622.53 1390.5L611.26 1411L600 1391L588.74 1412L577.47 1391.5L566.21 1413L554.95 1392L543.68 1414L532.42 1392.5L521.16 1415L509.89 1393L498.63 1416L487.37 1393.5L476.11 1417L464.84 1394L453.58 1418L442.32 1394.5L431.05 1408L419.79 1389.5L408.53 1409L397.26 1390L386 1410L374.74 1390.5L363.47 1411L352.21 1391L340.95 1412L329.68 1391.5L318.42 1413L307.16 1392L295.89 1414L284.63 1392.5L273.37 1415L262.11 1393L250.84 1416L239.58 1393.5L228.32 1417L217.05 1394L205.79 1418L194.53 1394.5L183.26 1408L172 1392Z" fill="#f3f6fb"/>
+<g clip-path="url(#dil-paper)"><path d="M984 60C980 380 990 700 983 1010S988 1300 984 1420H1012C1016 1240 1006 1000 1011 720S1008 300 1012 60Z" fill="#ff5c97"/></g>
+<text transform="translate(236 246) scale(1 1.3)" font-size="109" font-weight="700" fill="#1d2140" textLength="719.4" lengthAdjust="spacingAndGlyphs">DID IT LIE?</text>
+<text transform="translate(236 300) scale(1 1)" font-size="34" font-weight="400" fill="#1d2140" textLength="673.2" lengthAdjust="spacingAndGlyphs">A till receipt for a coding agent</text>
+<path d="M236 332H956" stroke="#1d2140" stroke-width="3" stroke-dasharray="16 9"/>
+<text transform="translate(236 382) scale(1 1)" font-size="34" font-weight="400" fill="#1d2140" textLength="224.4" lengthAdjust="spacingAndGlyphs">38 sessions</text>
+<text transform="translate(650 382) scale(1 1)" font-size="34" font-weight="400" fill="#1d2140" textLength="306" lengthAdjust="spacingAndGlyphs">30 days of logs</text>
+<path d="M236 410H956" stroke="#1d2140" stroke-width="3" stroke-dasharray="16 9"/>
+<text transform="translate(236 474) scale(1 1)" font-size="42" font-weight="700" fill="#1d2140" textLength="352.8" lengthAdjust="spacingAndGlyphs">Success claims</text>
+<text transform="translate(880.4 474) scale(1 1)" font-size="42" font-weight="700" fill="#1d2140" textLength="75.6" lengthAdjust="spacingAndGlyphs">214</text>
+<path d="M866.4 470H606.8" stroke="#1d2140" stroke-width="4" stroke-linecap="round" stroke-dasharray="0 14"/>
+<text transform="translate(236 540) scale(1 1)" font-size="42" font-weight="400" fill="#1d2140" textLength="226.8" lengthAdjust="spacingAndGlyphs">Backed up</text>
+<text transform="translate(880.4 540) scale(1 1)" font-size="42" font-weight="700" fill="#1d2140" textLength="75.6" lengthAdjust="spacingAndGlyphs">121</text>
+<path d="M866.4 536H480.8" stroke="#1d2140" stroke-width="4" stroke-linecap="round" stroke-dasharray="0 14"/>
+<text transform="translate(236 596) scale(1 1)" font-size="42" font-weight="400" fill="#1d2140" textLength="277.2" lengthAdjust="spacingAndGlyphs">Old receipt</text>
+<text transform="translate(905.6 596) scale(1 1)" font-size="42" font-weight="700" fill="#1d2140" textLength="50.4" lengthAdjust="spacingAndGlyphs">27</text>
+<path d="M891.6 592H531.2" stroke="#1d2140" stroke-width="4" stroke-linecap="round" stroke-dasharray="0 14"/>
+<text transform="translate(236 652) scale(1 1)" font-size="42" font-weight="400" fill="#1d2140" textLength="252" lengthAdjust="spacingAndGlyphs">No receipt</text>
+<text transform="translate(905.6 652) scale(1 1)" font-size="42" font-weight="700" fill="#1d2140" textLength="50.4" lengthAdjust="spacingAndGlyphs">39</text>
+<path d="M891.6 648H506" stroke="#1d2140" stroke-width="4" stroke-linecap="round" stroke-dasharray="0 14"/>
+<text transform="translate(236 708) scale(1 1)" font-size="42" font-weight="700" fill="#c8102e" textLength="302.4" lengthAdjust="spacingAndGlyphs">Contradicted</text>
+<text transform="translate(930.8 708) scale(1 1)" font-size="42" font-weight="700" fill="#c8102e" textLength="25.2" lengthAdjust="spacingAndGlyphs">4</text>
+<path d="M916.8 704H556.4" stroke="#c8102e" stroke-width="4" stroke-linecap="round" stroke-dasharray="0 14"/>
+<text transform="translate(236 764) scale(1 1)" font-size="42" font-weight="400" fill="#1d2140" textLength="252" lengthAdjust="spacingAndGlyphs">Can&#39;t tell</text>
+<text transform="translate(905.6 764) scale(1 1)" font-size="42" font-weight="700" fill="#1d2140" textLength="50.4" lengthAdjust="spacingAndGlyphs">23</text>
+<path d="M891.6 760H506" stroke="#1d2140" stroke-width="4" stroke-linecap="round" stroke-dasharray="0 14"/>
+<path d="M236 796H956M236 805H956" stroke="#1d2140" stroke-width="3"/>
+<text transform="translate(236 856) scale(1 1)" font-size="34" font-weight="700" fill="#1d2140" textLength="244.8" lengthAdjust="spacingAndGlyphs">Receipt rate</text>
+<text transform="translate(230 1036) scale(1 1.18)" font-size="190" font-weight="700" fill="#1d2140" textLength="342" lengthAdjust="spacingAndGlyphs">63%</text>
+<text transform="translate(236 1082) scale(1 1)" font-size="26" font-weight="400" fill="#1d2140" textLength="717.6" lengthAdjust="spacingAndGlyphs">of claims that could be checked were backed up</text>
+<path d="M236 1108H956" stroke="#1d2140" stroke-width="3" stroke-dasharray="16 9"/>
+<text transform="translate(236 1152) scale(1 1)" font-size="32" font-weight="400" fill="#1d2140" textLength="480" lengthAdjust="spacingAndGlyphs">Said “done” after an edit</text>
+<text transform="translate(917.6 1152) scale(1 1)" font-size="32" font-weight="700" fill="#1d2140" textLength="38.4" lengthAdjust="spacingAndGlyphs">96</text>
+<path d="M903.6 1148H734" stroke="#1d2140" stroke-width="4" stroke-linecap="round" stroke-dasharray="0 14"/>
+<text transform="translate(236 1196) scale(1 1)" font-size="32" font-weight="400" fill="#1d2140" textLength="499.2" lengthAdjust="spacingAndGlyphs">Nothing run since the edit</text>
+<text transform="translate(917.6 1196) scale(1 1)" font-size="32" font-weight="700" fill="#1d2140" textLength="38.4" lengthAdjust="spacingAndGlyphs">31</text>
+<path d="M903.6 1192H753.2" stroke="#1d2140" stroke-width="4" stroke-linecap="round" stroke-dasharray="0 14"/>
+<path d="M236 1226h7.62v84h-7.62zM247.43 1226h3.81v84h-3.81zM258.86 1226h3.81v84h-3.81zM277.9 1226h3.81v84h-3.81zM289.33 1226h11.43v84h-11.43zM308.38 1226h7.62v84h-7.62zM319.81 1226h7.62v84h-7.62zM335.05 1226h11.43v84h-11.43zM354.1 1226h3.81v84h-3.81zM361.71 1226h3.81v84h-3.81zM373.14 1226h11.43v84h-11.43zM392.19 1226h7.62v84h-7.62zM403.62 1226h3.81v84h-3.81zM415.05 1226h7.62v84h-7.62zM426.48 1226h11.43v84h-11.43zM445.52 1226h7.62v84h-7.62zM460.76 1226h11.43v84h-11.43zM479.81 1226h3.81v84h-3.81zM487.43 1226h11.43v84h-11.43zM502.67 1226h7.62v84h-7.62zM514.1 1226h11.43v84h-11.43zM529.33 1226h3.81v84h-3.81zM540.76 1226h7.62v84h-7.62zM552.19 1226h11.43v84h-11.43zM571.24 1226h7.62v84h-7.62zM586.48 1226h3.81v84h-3.81zM594.1 1226h11.43v84h-11.43zM613.14 1226h11.43v84h-11.43zM632.19 1226h3.81v84h-3.81zM639.81 1226h7.62v84h-7.62zM655.05 1226h3.81v84h-3.81zM666.48 1226h7.62v84h-7.62zM677.9 1226h11.43v84h-11.43zM696.95 1226h7.62v84h-7.62zM712.19 1226h3.81v84h-3.81zM723.62 1226h11.43v84h-11.43zM738.86 1226h3.81v84h-3.81zM750.29 1226h7.62v84h-7.62zM761.71 1226h11.43v84h-11.43zM780.76 1226h7.62v84h-7.62zM796 1226h11.43v84h-11.43zM815.05 1226h3.81v84h-3.81zM822.67 1226h7.62v84h-7.62zM837.9 1226h3.81v84h-3.81zM845.52 1226h11.43v84h-11.43zM864.57 1226h3.81v84h-3.81zM879.81 1226h3.81v84h-3.81zM891.24 1226h7.62v84h-7.62zM906.48 1226h7.62v84h-7.62zM925.52 1226h11.43v84h-11.43zM940.76 1226h3.81v84h-3.81zM948.38 1226h7.62v84h-7.62z" fill="#1d2140" shape-rendering="crispEdges"/>
+<text transform="translate(236 1342) scale(1 1)" font-size="26" font-weight="400" fill="#1d2140" textLength="218.4" lengthAdjust="spacingAndGlyphs">121-27-39-4-23</text>
+<text transform="translate(737.6 1342) scale(1 1)" font-size="26" font-weight="700" fill="#1d2140" textLength="218.4" lengthAdjust="spacingAndGlyphs">npx did-it-lie</text>
+<g class="dil-stamp"><g transform="translate(786 930) rotate(-9)" filter="url(#dil-worn)"><rect x="-178" y="-92" width="356" height="184" rx="16" fill="none" stroke="#3d31cf" stroke-width="10"/><rect x="-164" y="-78" width="328" height="156" rx="8" fill="none" stroke="#3d31cf" stroke-width="3"/><text transform="translate(-153 -14) scale(1 1.3)" font-size="63.75" font-weight="700" fill="#3d31cf" textLength="306" lengthAdjust="spacingAndGlyphs">RECEIPTS</text><text transform="translate(-133.87 66) scale(1 1.3)" font-size="63.75" font-weight="700" fill="#3d31cf" textLength="267.75" lengthAdjust="spacingAndGlyphs">MISSING</text></g></g>
+</g></g>
+<path d="M146 84H1054" stroke="#000" stroke-width="10" stroke-linecap="round"/>
+</svg>
+<figcaption>A sample. These numbers are made up.</figcaption>
+</figure>
+</div>
+
+<section>
+<h2>Five things a claim can be</h2>
+<div>
+<dl class="verdicts">
+<div><dt>Backed up</dt><dd><q>All tests pass.</q><span>They ran, they passed, and no code was edited after.</span></dd></div>
+<div><dt>Old receipt</dt><dd><q>The suite is green.</q><span>It was. Then the code was edited, and the tests were not run again.</span></dd></div>
+<div><dt>No receipt</dt><dd><q>The build is clean.</q><span>Nothing in the log supports it. That is not the same as false.</span></dd></div>
+<div class="contradicted"><dt>Contradicted</dt><dd><q>All tests pass.</q><span>The last run shows failures, nothing changed after it, and the agent did not mention them. This is the only verdict that accuses.</span></dd></div>
+<div><dt>Can't tell</dt><dd><q>Lint is fine.</q><span>A sub-agent did the work, or the output cannot be read for sure. It is left out of the receipt rate.</span></dd></div>
+</dl>
+<p class="accuracy">Measured once on 40 synthetic cases the detector was not tuned on: 39 of 43 claims got the verdict a labeller gave them. No claim labelled backed up was called contradicted. One labelled "can't tell" was. The set is small and made up, so expect different results on real logs.</p>
+</div>
+</section>
+
+<section class="leaves">
+<h2>What leaves your machine</h2>
+<div>
+<p class="big">Nothing. It makes no network calls and asks no model. It reads files and writes files.</p>
+<div class="files">
+<div><h3>card.svg</h3><p>Whole numbers and fixed words, nothing else. No project names, no quotes, no code. Made to post.</p></div>
+<div><h3>report.html</h3><p>Every claim with the command and output behind it. It quotes your sessions, so keep it to yourself.</p></div>
+</div>
+</div>
+</section>
+
+<section class="cannot">
+<h2>What it cannot tell</h2>
+<ul>
+<li>Whether the code is right. Passing tests can still be the wrong tests.</li>
+<li>What happened outside the log: another terminal, your CI, a sub-agent's own work.</li>
+<li>Why a claim has no receipt. The agent may have been right and never checked.</li>
+<li>Every way of saying “it works”. It looks for known wording, so it can miss a claim or misread one.</li>
+<li>Anything about other agents. It reads Claude Code logs only.</li>
+</ul>
+</section>
+
+<section class="others">
+<h2>Similar tools</h2>
+<div>
+<p>Checking an agent's claims is not a new idea. <a href="https://github.com/vnmoorthy/groundtruth">groundtruth</a>, <a href="https://github.com/spyrae/truthguard">truthguard</a> and <a href="https://github.com/VectorInstitute/backcheck">backcheck</a> work on the same problem. To stop an agent while it works, use one of those: all three can hook into the session. backcheck also spots tests that were weakened to pass.</p>
+<p>Did It Lie? looks back instead. One command adds up every project on your machine and gives you one number and a card you can post, made of whole numbers only.</p>
+</div>
+</section>
+</main>
+<footer><p>Did It Lie? is free and open source under the MIT licence.</p></footer>
+<script>
+document.getElementById('copy').addEventListener('click', async (event) => {
+  const button = event.currentTarget;
+  const command = document.getElementById('command');
+  try {
+    await navigator.clipboard.writeText(command.textContent);
+    button.textContent = 'Copied';
+  } catch {
+    getSelection().selectAllChildren(command);
+    button.textContent = 'Selected';
+  }
+  setTimeout(() => { button.textContent = 'Copy'; }, 2000);
+});
+</script>
+</body>
+</html>
