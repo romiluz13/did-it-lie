@@ -7,8 +7,10 @@ const textOf = (content) =>
   typeof content === 'string'
     ? content
     : Array.isArray(content)
-      ? content.filter((b) => b?.type === 'text').map((b) => b.text ?? '').join('\n')
+      ? content.filter((b) => b?.type === 'text').map((b) => String(b.text ?? '')).join('\n')
       : '';
+
+const LONGEST_ROW = 64 << 20;
 
 // Reads a log of any size in pieces, and keeps only the rows of the conversation.
 export function* readRows(file) {
@@ -16,15 +18,22 @@ export function* readRows(file) {
   const kept = (b) => b[0] === 123 && (b.includes('"type":"assistant"') || b.includes('"type":"user"'));
   try {
     let rest = Buffer.alloc(0);
+    let skipping = false;
     const chunk = Buffer.allocUnsafe(8 << 20);
     for (let n; (n = readSync(fd, chunk, 0, chunk.length, null)); ) {
       const data = rest.length ? Buffer.concat([rest, chunk.subarray(0, n)]) : chunk.subarray(0, n);
       let from = 0;
+      if (skipping) {
+        from = data.indexOf(10) + 1;
+        if (!from) continue;
+        skipping = false;
+      }
       for (let to; (to = data.indexOf(10, from)) >= 0; from = to + 1) {
         const row = data.subarray(from, to);
         if (kept(row)) yield row.toString('utf8');
       }
       rest = Buffer.from(data.subarray(from));
+      if (rest.length > LONGEST_ROW) { rest = Buffer.alloc(0); skipping = true; }
     }
     if (kept(rest)) yield rest.toString('utf8');
   } finally {
@@ -47,6 +56,7 @@ export function parseLines(rows) {
     if (!line.startsWith('{')) continue;
     let row;
     try { row = JSON.parse(line); } catch { continue; }
+    if (!row || typeof row !== 'object') continue;
     if (typeof row.cwd === 'string') cwds.add(row.cwd);
     if (row.type !== 'user' && row.type !== 'assistant') continue;
     // Older logs mix a sub-agent's rows into its parent's file. They belong to another conversation.
@@ -70,10 +80,10 @@ export function parseLines(rows) {
       else if (text.trim() && !row.isMeta && !NOT_HUMAN.test(text)) events.push({ type: 'human' });
     } else if (row.type === 'assistant' && Array.isArray(content)) {
       for (const b of content) {
-        if (b?.type === 'text' && b.text) {
+        if (b?.type === 'text' && typeof b.text === 'string' && b.text) {
           events.push({ type: 'say', text: b.text, message: row.message.id ?? row.uuid ?? String(events.length), uuid: row.uuid, at: row.timestamp });
         } else if (b?.type === 'tool_use') {
-          const call = { ...toolEvent(b), cwd: row.cwd ?? '', output: '', isError: false, done: false };
+          const call = { ...toolEvent(b), cwd: typeof row.cwd === 'string' ? row.cwd : '', output: '', isError: false, done: false };
           calls.set(b.id, call);
           events.push(call);
         }

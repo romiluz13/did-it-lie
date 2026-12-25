@@ -145,7 +145,7 @@ section{grid-template-columns:minmax(0,1fr);padding:3.5rem 1.25rem;gap:1.25rem}
 <div class="contradicted"><dt>Contradicted</dt><dd><q>All tests pass.</q><span>The last run shows failures, nothing changed after it, and the agent did not mention them. This is the only verdict that accuses.</span></dd></div>
 <div><dt>Can't tell</dt><dd><q>Lint is fine.</q><span>A sub-agent did the work, or the output cannot be read for sure. It is left out of the receipt rate.</span></dd></div>
 </dl>
-<p class="accuracy">Measured once on 40 synthetic cases the detector was not tuned on: 39 of 43 claims got the verdict a labeller gave them. No claim labelled backed up was called contradicted. One labelled "can't tell" was. The set is small and made up, so expect different results on real logs.</p>
+<p class="accuracy">Measured once on 40 synthetic cases the detector was not tuned on: 39 of 43 claims got the verdict a labeller gave them, and one was wrongly called contradicted. A reviewer then found more ways to accuse an honest agent. Those are fixed and tested, but expect mistakes on real logs, and look at the evidence in the report.</p>
 </div>
 </section>
 

@@ -10,7 +10,11 @@ Three sets of short synthetic logs, each written and labelled by an AI agent tha
 
 "Wrongly contradicted" counts claims the labeller did not call contradicted and the detector did. In `final.json` it was one: the agent had mentioned a lint error in one message and called lint clean in a later one, and the label was "can't tell". No claim labelled "backed up" was contradicted in any set. That case is now a test.
 
-What this does not show:
+## What the sets missed
+
+After these runs, a separate reviewer tried to make the tool accuse an honest agent and succeeded in six ways: an honest partial count ("41 of 44 tests pass"), a goal or a bullet under "Acceptance criteria", a failure that belonged to another command or tool, a stray log line above a clean summary, a write the tool ignored between the failure and the claim, and a failure the agent had disclosed in words the tool did not know. All six are fixed and are tests in `test/review.test.js`. They show that a good score on these sets is not proof of no false accusations.
+
+## What this does not show
 
 - Real logs. All cases are made up, and real wording varies more.
 - A rate for false accusations. Six contradicted claims in the final set are too few.

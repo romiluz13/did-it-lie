@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -23,6 +23,7 @@ const HELP = `did-it-lie: a receipt for every "tests pass" your coding agent sai
 
 Everything runs on this machine. No network, no model.`;
 
+process.on('uncaughtException', (e) => { console.error(`Something went wrong (${e.code ?? e.name}). Nothing was sent anywhere.`); process.exit(1); });
 const fail = (text) => { console.error(text); process.exit(2); };
 
 let args;
@@ -54,8 +55,11 @@ if (unreadable) console.log(`\n${unreadable} log file(s) could not be read and w
 if (o.counts) process.exit(0);
 
 const out = resolve(o.out);
-mkdirSync(out, { recursive: true, mode: 0o700 });
-const save = (name, text) => writeFileSync(join(out, name), text, { mode: 0o600 });
+if (lstatSync(out, { throwIfNoEntry: false })?.isSymbolicLink()) fail('The --out folder is a link. Choose a real folder.');
+const isNew = mkdirSync(out, { recursive: true, mode: 0o700 });
+// Remove first, then create: a link planted under one of these names is never followed.
+const save = (name, text) => { rmSync(join(out, name), { force: true }); writeFileSync(join(out, name), text, { mode: 0o600, flag: 'wx' }); };
+if (isNew) save('.gitignore', '*\n');
 save('card.svg', renderCard(counts, { sample: Boolean(o.sample) }));
 save('report.html', renderReport({ counts, claims, sample: Boolean(o.sample) }));
 console.log(`\nShare this:   ${join(out, 'card.svg')}\nKeep private: ${join(out, 'report.html')}  (quotes your sessions; has a button to save the card as PNG)`);

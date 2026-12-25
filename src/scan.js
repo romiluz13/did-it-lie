@@ -1,4 +1,4 @@
-import { readdirSync, statSync } from 'node:fs';
+import { readdirSync, realpathSync, statSync } from 'node:fs';
 import { availableParallelism, homedir } from 'node:os';
 import { basename, join, sep } from 'node:path';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
@@ -16,17 +16,24 @@ export function defaultRoots(home = homedir(), env = process.env) {
 }
 
 function* logFiles(path) {
-  const info = statSync(path, { throwIfNoEntry: false });
-  if (info?.isFile()) yield path;
-  if (!info?.isDirectory()) return;
-  for (const entry of readdirSync(path, { withFileTypes: true, recursive: true })) {
-    if (entry.isFile() && entry.name.endsWith('.jsonl')) yield join(entry.parentPath, entry.name);
+  let info;
+  let entries;
+  try {
+    info = statSync(path);
+    if (info.isDirectory()) entries = readdirSync(path, { withFileTypes: true });
+  } catch { return; }
+  if (info.isFile()) yield realpathSync(path);
+  for (const entry of entries ?? []) {
+    if (entry.isDirectory() || (entry.isFile() && entry.name.endsWith('.jsonl'))) yield* logFiles(join(path, entry.name));
   }
 }
 
 function scanFile(file, { only, exclude, from }) {
-  let log;
-  try { log = parseLines(readRows(file)); } catch { return { unreadable: true }; }
+  try { return auditFile(file, { only, exclude, from }); } catch { return { unreadable: true }; }
+}
+
+function auditFile(file, { only, exclude, from }) {
+  const log = parseLines(readRows(file));
   const where = [file, ...log.cwds].join('\n');
   if (has(where, exclude) || (only.length && !has(where, only))) return null;
   const times = log.times.filter((t) => t >= from);
@@ -58,7 +65,7 @@ export async function scan(paths, { only = [], exclude = [], sinceDays, now = Da
   const from = sinceDays ? now - sinceDays * DAY : -Infinity;
   const files = [...new Set(paths.flatMap((p) => [...logFiles(p)]))]
     .filter((f) => !has(f, exclude))
-    .map((path) => ({ path, ...statSync(path) }))
+    .flatMap((path) => { const s = statSync(path, { throwIfNoEntry: false }); return s ? [{ path, size: s.size, mtimeMs: s.mtimeMs }] : []; })
     .filter((f) => f.mtimeMs >= from);
   const claims = new Map();
   let sessions = 0;

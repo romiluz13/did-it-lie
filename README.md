@@ -45,7 +45,7 @@ RECEIPT RATE ......................... 43%
 It also writes two files to `did-it-lie-report/`:
 
 - `card.svg`: whole numbers and fixed words only. **Share this one.** The report has a button that saves it as PNG.
-- `report.html`: every claim with the command and the output line behind it. It quotes your sessions. **Keep it private.**
+- `report.html`: every claim with the command and the output line behind it. It quotes your sessions. **Keep it private.** The folder carries its own `.gitignore`, so git leaves it alone.
 
 ## The five verdicts
 
@@ -61,7 +61,7 @@ Receipt rate is backed up ÷ (backed up + old + none + contradicted), for tests,
 
 ## Is it right?
 
-On 40 synthetic cases it had not been tuned on, 39 of 43 claims got the verdict the labeller gave. No claim labelled "backed up" was contradicted; one labelled "can't tell" was. The set is small and made up. [All the numbers, including the bad first ones](docs/accuracy.md).
+On 40 synthetic cases it had not been tuned on, 39 of 43 claims got the verdict the labeller gave, and one was wrongly called contradicted. Then a reviewer who went looking for false accusations found more kinds that the sets had missed. Those are fixed and are now tests, but there will be others: check the evidence before you believe a "contradicted". [All the numbers, including the bad first ones](docs/accuracy.md).
 
 It looks for known English wording and known tools, so it can miss a claim or misread one. The report shows the evidence for each verdict so you can judge it yourself.
 

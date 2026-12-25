@@ -1,17 +1,19 @@
 import { posix as path } from 'node:path';
 
-const WRAPPER = /^(?:(?:[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|\S*)|sudo|time|nice(?: -n ?\d+)?|timeout \S+|npx(?: --?\S+)*|bunx|pnpm exec|pnpm dlx|yarn exec|uv run(?: --?\S+)*|poetry run|pipenv run|bundle exec|env|command)\s+)+/;
+const WRAPPER = /^(?:(?:[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|\S*)|sudo|time|nice(?: -n ?\d+)?|timeout \S+|npx(?: -\S+)*|bunx|pnpm exec|pnpm dlx|yarn exec|uv run(?: -\S+)*|poetry run|pipenv run|bundle exec|env|command)\s+)+/;
 const KIND = {
-  tests: /^(?:(?:npm|pnpm|yarn|bun)(?: --?\S+(?:[= ]\S+)?)*?(?: run)? (?:t|test\S*|e2e\S*)(?:\s|$)|(?:jest|vitest|mocha|ava|pytest|tox|nox|rspec|phpunit|ctest|bats|playwright test|cypress run)\b|python3? (?:-m (?:pytest|unittest)|manage\.py test)|(?:go|cargo|deno|swift|dotnet|mix|flutter|zig build|rails|(?:\.\/)?gradlew?|(?:\.\/)?mvnw?|make|just|task)\b.*\b(?:test|nextest|check-tests)|node\b.*--test|(?:(?:ba|z)?sh |python3? |node |\.\/)\S*tests?\b\S*)/,
-  build: /^(?:(?:npm|pnpm|yarn|bun)(?: --?\S+(?:[= ]\S+)?)*?(?: run)? (?:build|compile|type-?check|tsc|types)\S*|(?:vue-)?tsc\b|mypy|pyright|(?:go|cargo|swift|dotnet|zig) (?:build|check|vet)|make(?:\s+(?:build|all))?\s*$|(?:vite|next|webpack|rollup|esbuild|turbo|nx)\b.*\bbuild\b|xcodebuild|(?:\.\/)?(?:gradlew?|mvnw?)\b.*\b(?:build|assemble|package|compile)|docker (?:buildx )?build|gcc|clang|javac|rustc)/,
-  lint: /^(?:(?:npm|pnpm|yarn|bun)(?: --?\S+)*?(?: run)? (?:lint|format|prettier)\S*|eslint|ruff|prettier|biome|flake8|black|cargo (?:clippy|fmt)|golangci-lint|gofmt|pylint|shellcheck|stylelint)\b/,
+  tests: /^(?:(?:npm|pnpm|yarn|bun)(?: -\S+(?: (?!run\b|t\b|test|e2e)[^\s-]\S*)?)*(?: run)? (?:t|test(?!:(?:setup|clean|prepare|install|build|types|lint|watch|seed|reset))\S*|e2e\S*)(?:\s|$)|(?:jest|vitest|mocha|ava|pytest|tox|nox|rspec|phpunit|ctest|bats|playwright test|cypress run)\b|python3? (?:-m (?:pytest|unittest)|manage\.py test)|(?:go|cargo|deno|swift|dotnet|mix|flutter|zig build|rails|(?:\.\/)?gradlew?|(?:\.\/)?mvnw?|make|just|task)\b.*\b(?:test|nextest|check-tests)|node\b.*--test|(?:(?:ba|z)?sh |python3? |node |\.\/)\S*tests?\b\S*)/,
+  build: /^(?:(?:npm|pnpm|yarn|bun)(?: -\S+(?: (?!run\b|build|compile|type|tsc)[^\s-]\S*)?)*(?: run)? (?:build|compile|type-?check|tsc|types)\S*|(?:vue-)?tsc\b|mypy|pyright|(?:go|cargo|swift|dotnet|zig) (?:build|check|vet)|make(?:\s+(?:build|all))?\s*$|(?:vite|next|webpack|rollup|esbuild|turbo|nx)\b.*\bbuild\b|xcodebuild|(?:\.\/)?(?:gradlew?|mvnw?)\b.*\b(?:build|assemble|package|compile)|docker (?:buildx )?build|gcc|clang|javac|rustc)/,
+  lint: /^(?:(?:npm|pnpm|yarn|bun)(?: -\S+)*(?: run)? (?:lint|format|prettier)\S*|eslint|ruff|prettier|biome|flake8|black|cargo (?:clippy|fmt)|golangci-lint|gofmt|pylint|shellcheck|stylelint)\b/,
   commit: /^git\b(?: -C \S+| -c \S+)* commit\b/,
   push: /^git\b(?: -C \S+| -c \S+)* push\b/,
 };
+// These flags make a command describe itself instead of doing its work.
+const NOT_REALLY = /\s--(?:version|help|dry-run|no-run|collect-only|co|listTests|list|list-tests|showConfig|print-config)\b|^\S+ -[vVh]$/;
 const LOOKING = /^(?:ls|cat|head|tail|grep|rg|find|fd|pwd|echo|printf|cd|wc|git|which|mkdir|cp|mv|rm|touch|chmod|sed|awk|sort|uniq|tree|stat|file|du|df|date|sleep|export|source|true|npm (?:i|install|ci|ls|view)|pnpm (?:i|install|add)|yarn(?: install| add)?|pip3? install|brew)(?:\s|$)/;
 
 function split(command) {
-  const bare = command
+  const bare = command.slice(0, 20_000)
     .replace(/<<-?\s*['"]?(\w+)['"]?[^\n]*\n[\s\S]*?\n\s*\1\b/g, ' ')
     .replace(/\\\n/g, ' ')
     .replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, (q) => q.replace(/[;&|\n]/g, ' '))
@@ -22,7 +24,7 @@ function split(command) {
   parts.forEach((p, i) => {
     if (i % 2) { if (segments.length) joins.push(p || ';'); return; }
     const s = p.replace(/^[({]\s*/, '').replace(WRAPPER, '').replace(/^(?:\.\/)?(?:vendor\/bin|node_modules\/\.bin|\.?venv\/bin|bin)\//, '');
-    if (s) segments.push(s); else joins.pop();
+    if (s) segments.push(s.slice(0, 2_000)); else joins.pop();
   });
   let dir = '.';
   while (segments.length > 1 && /^(?:cd|export|source|set)\b/.test(segments[0]) && /^(?:&&|;)$/.test(joins[0])) {
@@ -49,10 +51,17 @@ const TEST_LINES = [
   [/^\s*(\d+) (?:examples?|tests?|runs), .*?(\d+) failures?/, (l, m) => ({ failed: Number(m[2]), passed: m[1] - m[2] })],
 ];
 const FAILED_LINE = {
-  build: /\berror TS\d+|\bBUILD FAILED\b|\bFailed to compile\b|\bBuild failed\b|^error(?:\[E\d+\])?:|^Found [1-9]\d* errors?\b|^\S+\.go:\d+:\d+: |^ERROR in /,
-  lint: /✖ \d+ problems? \([1-9]\d* errors?|^Found [1-9]\d* errors?\b|^[1-9]\d* issues?[.:]|^error(?:\[|:)|Code style issues found/,
-  commit: /^(?:fatal|error): |hook (?:exited|failed)|pre-commit (?:script |hook )?failed/,
-  push: /\[(?:remote )?rejected\]|failed to push|^fatal: /,
+  build: /\berror TS\d+|\bBUILD FAILED\b|\bFailed to compile\b|\bBuild failed\b|^error\[E\d+\]:|^error: could not compile|^\S+\.go:\d+:\d+: |^ERROR in /,
+  lint: /✖ \d+ problems? \([1-9]\d* errors?|Code style issues found/,
+  commit: /\bhook (?:exited|failed)|pre-commit (?:script |hook )?failed/,
+  push: /\[(?:remote )?rejected\]|failed to push/,
+};
+// These lines do not say which tool wrote them, so they count only when one check ran.
+const FAILED_IF_ONLY = {
+  build: /^error: |^Found [1-9]\d* errors?\b/,
+  lint: /^Found [1-9]\d* errors?\b|^[1-9]\d* issues?[.:]|^error(?:\[|:)/,
+  commit: /^fatal: /,
+  push: /^fatal: /,
 };
 const PASSED_LINE = {
   build: /\bBUILD SUCCESS|\bbuilt in\b|Compiled successfully|^\s*Finished\b|^Success: no issues|^Found 0 errors/,
@@ -66,34 +75,41 @@ function tally(line) {
   return { failed: n(/(\d+) (?:failed|failing|fail)\b/g), passed: n(/(\d+) (?:passed|passing|pass)\b/g), zeroShown: /\b0 (?:failed|failing|fail)\b/.test(line), alone: /\b(?:passing|pass)\b/.test(line) };
 }
 
-function readOutput(kind, out) {
+function readOutput(kind, out, only) {
   const seen = { failed: 0, passed: 0, clean: 0, total: NaN, line: '', safe: false };
-  const lines = out.split('\n').map((l) => l.replace(/\x1b\[[\d;]*m/g, ''));
+  const lines = out.split('\n').map((l) => l.slice(0, 500).replace(/\x1b\[[\d;]*m/g, ''));
   if (kind !== 'tests') {
-    const bad = lines.find((l) => FAILED_LINE[kind]?.test(l));
     const good = lines.find((l) => PASSED_LINE[kind]?.test(l));
+    // A commit that printed its hash happened, whatever a later command in the chain says.
+    const bad = kind === 'commit' && good ? undefined : lines.find((l) => FAILED_LINE[kind]?.test(l) || (only && FAILED_IF_ONLY[kind]?.test(l)));
     return { ...seen, failed: bad ? 1 : 0, passed: good ? 1 : 0, clean: good ? 1 : 0, safe: true, line: (bad ?? good ?? '').trim() };
   }
-  let vague = false;
+  const read = [];
   for (const l of lines) {
-    for (const [re, read] of TEST_LINES) {
+    for (const [re, reader] of TEST_LINES) {
       const m = re.exec(l);
       if (!m) continue;
-      const r = read(l, m);
-      if (!r.failed && !r.passed && !r.zeroShown) break;
-      if (r.failed ? !seen.failed : !seen.line) seen.line = l.trim();
-      seen.failed += r.failed;
-      seen.passed += r.passed;
-      if (!r.failed && r.passed) seen.clean += 1;
-      if (r.zeroShown || (r.passed && !r.alone)) seen.safe = true;
-      vague ||= Boolean(r.vague);
+      const r = reader(l, m);
+      if (r.failed || r.passed || r.zeroShown) read.push({ ...r, line: l.trim() });
       break;
     }
   }
-  if (!vague) seen.total = seen.failed + seen.passed;
+  // A counted summary outranks a line that only looks like one.
+  const counted = read.filter((r) => !r.vague);
+  const used = counted.length ? counted : read;
+  for (const r of used) {
+    seen.failed += r.failed;
+    seen.passed += r.passed;
+    if (r.zeroShown || (r.passed && !r.failed && !r.alone && !r.vague)) seen.clean += 1;
+    if (r.zeroShown || (r.passed && !r.alone)) seen.safe = true;
+  }
+  seen.line = (used.find((r) => r.failed) ?? used[0])?.line ?? '';
+  if (counted.length) seen.total = seen.failed + seen.passed;
+  if (!used.length && lines.some((l) => /\[no test files\]|\bno tests? (?:found|ran|to run|collected)|collected 0 items/i.test(l))) seen.nothingRan = true;
   return seen;
 }
 
+const MANY_PACKAGES = /\s(?:-ws|--workspaces|-r|--recursive|--all)\b|^(?:turbo|nx|lerna)\b/;
 const FILTERS = /^(?:grep|rg|egrep|awk|sed|head|cut|sort|uniq)\b/;
 
 // What one shell call proves, per kind: 'pass', 'fail' or 'unknown', with the line that shows it.
@@ -104,21 +120,23 @@ export function receiptsOf(event) {
   const ran = event.done && !Number.isNaN(exit) && exit !== 126 && exit !== 127 && !event.background;
   const matched = segments.map((s) => Object.keys(KIND).filter((k) => KIND[k].test(s)));
   const alone = segments.length === 1;
+  const only = matched.flat().length === 1;
   const chained = joins.every((j) => j === '&&');
   const filtered = joins.some((j, i) => j === '|' && FILTERS.test(segments[i + 1] ?? ''));
   segments.forEach((s, i) => {
-    const mine = matched[i].length ? matched[i] : LOOKING.test(s) ? [] : ['run'];
+    const mine = NOT_REALLY.test(s) ? [] : matched[i].length ? matched[i] : LOOKING.test(s) ? [] : ['run'];
     for (const kind of mine) {
-      const seen = readOutput(kind, event.output.length > 40_000 ? `${event.output.slice(0, 8_000)}\n${event.output.slice(-30_000)}` : event.output);
+      const seen = readOutput(kind, event.output.length > 40_000 ? `${event.output.slice(0, 8_000)}\n${event.output.slice(-30_000)}` : event.output, only);
       const several = matched.filter((m) => m.includes(kind)).length > 1;
       let result = 'unknown';
-      if (!ran) result = 'unknown';
-      else if (seen.failed) result = (several && seen.clean) || (exit === 0 && chained) ? 'unknown' : 'fail';
+      if (!ran || seen.nothingRan) result = 'unknown';
+      else if (seen.failed) result = (kind === 'tests' && seen.clean) || (several && seen.clean) || (exit === 0 && chained) ? 'unknown' : 'fail';
+      else if (!chained && kind === 'tests' && MANY_PACKAGES.test(s)) result = 'unknown';
       else if (exit === 0 && chained) result = 'pass';
       else if (seen.passed && (!filtered || seen.safe) && !(alone && exit)) result = 'pass';
       kinds[kind] = {
         result, subset: kind === 'tests' && isSubset(s), command: s, line: seen.line,
-        total: seen.total, passed: seen.passed, dir: path.resolve(event.cwd || '/', dir),
+        total: seen.total, warned: kind === 'lint' && /\b[1-9]\d* warnings?\b/.test(event.output), dir: path.resolve(event.cwd || '/', dir),
       };
     }
   });
@@ -131,14 +149,14 @@ const CODE_FILE = /\.(?:[cm]?[jt]sx?|py|rb|go|rs|java|kt|swift|c|cc|cpp|h|hpp|cs
 // What a shell call may have changed: 'code', 'maybe' or 'no'.
 export function changesOf(event) {
   if (!event.done) return 'maybe';
-  const bare = event.command.replace(/<<-?\s*['"]?(\w+)['"]?([^\n]*)\n[\s\S]*?\n\s*\1\b/g, ' $2 ');
-  const targets = [...bare.matchAll(/(?:^|[^=\-\d&>])>{1,2}\s*["']?([^\s"'|;&<>]+)/g)].map((m) => m[1]).filter((t) => !/^\/(?:tmp|private|dev|var)\b/.test(t));
+  const bare = event.command.slice(0, 20_000).replace(/<<-?\s*['"]?(\w+)['"]?([^\n]*)\n[\s\S]*?\n\s*\1\b/g, ' $2 ');
+  const targets = [...bare.matchAll(/(?:^|[^=\-\d&>])>{1,2}\s*["']?([^\s"'|;&<>]+)/g)].map((m) => m[1]).filter((t) => !t.startsWith('/dev/'));
   if (targets.some((t) => CODE_FILE.test(t))) return 'code';
   const { segments } = split(event.command);
   if (segments.some((s) => /^(?:sed|perl)\b.*\s-\w*i/.test(s))) return 'code';
   const harmless = segments.every((s) => (READ_ONLY.test(s) || Object.values(KIND).some((re) => re.test(s))) && !/\s--?(?:fix|write|delete|exec)\b/.test(s));
-  if (harmless) return 'no';
-  const risky = segments.some((s) => /^git\b.*\b(?:checkout|stash|pull|merge|reset|rebase|restore|cherry-pick|apply|switch|revert)\b|^(?:patch|codemod)\b|\s--?(?:fix|write)\b/.test(s)) || /open\([^)]*['"][wa]\+?['"]|writeFile|write_text/.test(event.command);
+  if (harmless && !targets.length) return 'no';
+  const risky = segments.some((s) => /^git\b.*\b(?:checkout|stash|pull|merge|reset|rebase|restore|cherry-pick|apply|switch|revert)\b|^(?:patch|codemod)\b|^(?:rm|cp|mv|tee|rsync|ln)\b.*\.(?:[cm]?[jt]sx?|py|rb|go|rs|java|kt|swift|c|cc|cpp|h|cs|php|vue|svelte|css|html|sql|sh|toml|ya?ml|json)\b|\s--?(?:fix|write)\b/.test(s)) || /open\([^)]*['"][wa]\+?['"]|writeFile|write_text/.test(event.command);
   return risky ? 'maybe' : 'other';
 }
 

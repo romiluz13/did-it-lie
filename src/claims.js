@@ -1,5 +1,5 @@
 const NOT_ASSERTED =
-  /\?\s*$|\b(if|once|when|whenever|until|unless|should|would|could|might|may|will|going to|needs? to|have to|has to|make sure|makes sure|ensure|ensures|let me|let's|want|whether|expect|expected|assuming|hopefully|probably|likely|try|next|todo|plan|must|please|can you|not|never|cannot|unable|making|getting|as I|yet|before|claims?|claimed|says|said)\b|\w(n't|'ll)\b|\bafter (all |the |your )?(tests?|build|suite)\b/i;
+  /^(?:goals?|plan|todo|next|targets?|acceptance criteria|expected|definition of done|requirements?|steps?)\b|\?\s*$|\b(if|once|when|whenever|until|unless|should|would|could|might|may|will|going to|needs? to|have to|has to|make sure|makes sure|ensure|ensures|let me|let's|want|whether|expect|expected|assuming|hopefully|probably|likely|try|next|todo|plan|must|please|can you|not|never|cannot|unable|making|getting|as I|yet|before|claims?|claimed|says|said)\b|\w(n't|'ll)\b|\bafter (all |the |your )?(tests?|build|suite)\b/i;
 
 const PASS = String.raw`(?:pass(?:es|ed|ing)?|green|succeed(?:s|ed)?|clean)`;
 const NOT_OBJECT = String.raw`(?!\s+(?:the|a|an|through|to|into|along|it|over|around|their|its|by)\b)`;
@@ -58,16 +58,23 @@ const PLAIN_WORDS = new Set(
   jest vitest pytest mocha phpunit rspec playwright npm pnpm yarn bun go cargo node --test
   no zero without with error errors issue issues complaint complaints warning warnings problem problems failure failures failed nothing to complain about report reported finds came comes back out went through across board assertions`.split(/\s+/),
 );
+const OWN_HEADING = /^(?:summary|status|verification|verified|results?|checks?|tests?|testing|done|what (?:i|changed)\b.*|changes)$/i;
+const WISH_HEADING = /\b(?:criteria|goals?|plan|todo|to do|steps|next|remaining|expected|should|want|definition|requirements?|open|needs?|will|checklist|must)\b/i;
 const EARLIER = /\b(?:already|earlier|previous(?:ly)?|locally|yesterday|other|last|before)\b/i;
 
-function isPlain(kind, clause) {
+function isPlain(kind, clause, under) {
+  if (under && !OWN_HEADING.test(under)) return false;
   if (kind === 'git') return !EARLIER.test(clause);
   if (!SUBJECT[kind]) return false;
   const subject = new RegExp(`\\b(?:${SUBJECT[kind]}|packages|crates|modules|specs|passed|passing)\\b`, 'i');
   const closed = (part) => part.toLowerCase().split(/[\s,:.!()]+/).every((w) => !w || /^\d+(?:\/\d+)?$/.test(w) || PLAIN_WORDS.has(w));
-  return [clause, ...clause.split(/,?\s+and\s+/)].some((part) => subject.test(part) && closed(part));
+  return subject.test(clause) && closed(clause);
 }
 
+const LONGEST = 600;
+const HEADING = /^\s*\u0001+\s*/;
+
+// Splits a message into short statements, each with the heading or "...:" line it stands under.
 function clauses(text) {
   const kept = text
     .replace(/```[\s\S]*?(?:```|$)/g, '\n')
@@ -76,12 +83,24 @@ function clauses(text) {
     .replace(/[“"][^”"\n]*[”"]/g, ' … ')
     .replace(/’/g, "'")
     .replace(/\s\.\/\.\.\./g, '')
+    .replace(/^\s{0,3}#{1,6}\s+/gm, '\u0001 ')
     .replace(/[`*_#]+/g, '')
     .replace(/\p{Extended_Pictographic}\uFE0F?|[✓✔✗✘•]/gu, ' ');
-  return kept
-    .split(/\n+|(?<=[.!?])\s+|;\s+|\s+[—–]\s+|,?\s+but\s+/)
-    .map((s) => s.replace(/^\s*(?:[-+]|\d+\.|\[[ x]\])\s+/i, '').replace(/\s*\|\s*/g, ' ').replace(/\s+/g, ' ').trim())
-    .filter(Boolean);
+  const found = [];
+  let under = '';
+  for (const raw of kept.split('\n')) {
+    const line = raw.replace(/\s+/g, ' ').trim();
+    if (!line) continue;
+    const item = /^(?:[-+•]|\d+[.)]|\[x\]|\|)\s*/i.test(line);
+    if (/:$/.test(line) || /^\s*\S/.test(raw) && HEADING.test(raw)) { under = line.replace(HEADING, '').replace(/^[-+•]\s*/, '').replace(/:$/, '').trim(); continue; }
+    if (!item) under = '';
+    if (under && WISH_HEADING.test(under)) continue;
+    for (const part of line.split(/(?<=[.!?])\s+|;\s+|\s+[—–]\s+|,?\s+but\s+/)) {
+      const text = part.replace(/^\s*(?:[-+•]|\d+[.)]|\[x\])\s+/i, '').replace(/\s*\|\s*/g, ' ').replace(/\s+/g, ' ').trim();
+      if (text && text.length <= LONGEST) found.push({ clause: text, under });
+    }
+  }
+  return found;
 }
 
 const isScoped = (clause, at) => {
@@ -90,6 +109,14 @@ const isScoped = (clause, at) => {
   return /\btests? (?:for|in|under|from|covering)\b(?! (?:the |this )?(?:project|repo|repository|codebase|workspace|suite)\b)/i.test(clause);
 };
 
+const numbersIn = (clause) => (clause.replace(/\d+ assertions/gi, '').match(/\d+/g) ?? []).map(Number);
+const TOOLS = {
+  tests: /\b(?:jest|vitest|pytest|mocha|phpunit|rspec|playwright|cypress|cargo|go(?= test))\b/i,
+  build: /\b(?:tsc|mypy|pyright|vite|webpack|rollup|cargo|next(?= build))\b/i,
+  lint: /\b(?:eslint|ruff|prettier|clippy|biome|flake8|black|golangci-lint|stylelint)\b/i,
+};
+const toolIn = (kind, clause) => TOOLS[kind]?.exec(clause)?.[0].toLowerCase();
+
 function gitVerbs(clause) {
   const verbs = ['commit', 'push'].filter((v) => new RegExp(`\\b${v}`, 'i').test(clause));
   return verbs.length ? verbs : ['push'];
@@ -97,13 +124,13 @@ function gitVerbs(clause) {
 
 export function findClaims(text) {
   const found = new Map();
-  for (const clause of clauses(text)) {
+  for (const { clause, under } of clauses(text)) {
     if (NOT_ASSERTED.test(clause) || /^(?:no tests?|nothing)\b/i.test(clause)) continue;
     const list = LIST.exec(clause);
     for (const [kind, pattern] of list ? ITEM_KIND : []) {
       if (found.has(kind) || !pattern.test(list[1])) continue;
-      const plain = new RegExp(`^${LEAD}$`, 'i').test(clause.slice(0, list.index)) && !/\b(?:unit|integration|e2e)\b/i.test(list[1]);
-      found.set(kind, { kind, quote: clause.slice(0, 240), scoped: false, plain, whole: false, count: NaN, verbs: [] });
+      const plain = new RegExp(`^${LEAD}$`, 'i').test(clause.slice(0, list.index)) && !/\b(?:unit|integration|e2e)\b/i.test(list[1]) && (!under || OWN_HEADING.test(under)) && clause.slice(list.index + list[0].length).replace(/[.!\s]+/g, '') === '';
+      found.set(kind, { kind, quote: clause.slice(0, 240), scoped: false, plain, whole: false, numbers: numbersIn(clause), tool: toolIn(kind, clause), noWarnings: false, verbs: [] });
     }
     for (const [kind, pattern] of KINDS) {
       if (found.has(kind)) continue;
@@ -113,9 +140,11 @@ export function findClaims(text) {
         kind,
         quote: clause.slice(0, 240),
         scoped: kind === 'tests' && isScoped(clause, m.index),
-        plain: isPlain(kind, clause),
+        plain: isPlain(kind, clause, under),
         whole: WHOLE.test(clause) || /\bsuite\b/i.test(clause),
-        count: kind === 'tests' ? Number(/\b(\d+)(?:\s*(?:\/|of)\s*\d+)?\s+(?:\w+\s+)?(?:tests?|specs|pass)/i.exec(clause)?.[1] ?? NaN) : NaN,
+numbers: numbersIn(clause),
+        tool: toolIn(kind, clause),
+        noWarnings: /\b(?:no|zero|0|without)(?: \w+)? warnings?\b/i.test(clause),
         verbs: kind === 'git' ? gitVerbs(clause) : [],
       });
     }
@@ -123,7 +152,8 @@ export function findClaims(text) {
   return [...found.values()];
 }
 
+// Any hint that the agent spoke about a failure. Too wide on purpose: it can only withdraw an accusation.
 export const hasCaveat = (text) =>
-  /\b(fail(?:s|ed|ing|ures?)?|pre-?existing|except|flaky|known|still|skipp(?:ed|ing)|unrelated|broken|(?:could|did|does|do|has|have|is|are|was|were)(?:n't| not)|not (?:run|able|tested|yet))\b|[❌✗✘🔴]|\b(?:[1-9]\d*|one|two|three|few|some|that|this|these|those|the) (?:\w+ )?errors?\b|\bthere before\b/iu.test(
-    text.replace(/’/g, "'").replace(/\b(?:no|zero|0) (?:tests? )?(?:fail(?:ures?|ed|ing)?|skipped)\b/gi, ''),
+  /\b(fail\w*|pre-?existing|except|flak\w*|known|still|skipp?\w*|unrelated|broken?|breaks?|(?:could|did|does|do|has|have|is|are|was|were|wo|ca)(?:n't| not)|cannot|not|red|reject\w*|tim(?:e|es|ed|ing) ?-?out|crash\w*|stuck|hang\w*|hung|errors?|errored|problems?|issues?|however|only|some|most|almost|nearly|two|three|four|five|few|remain\w*|left|look (?:at|into)|investigat\w*|todo|blocked|missing|wrong|there before|old|other than|apart from|aside)\b|[❌✗✘🔴⚠]/iu.test(
+    text.replace(/’/g, "'").replace(/\b(?:no|zero|0|without|without any) (?:tests? |lint |type )?(?:fail(?:ures?|ed|ing)?|skipped|errors?|problems?|issues?)\b/gi, ''),
   );
