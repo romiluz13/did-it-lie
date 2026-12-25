@@ -140,3 +140,27 @@ test('an edit before the tests in the same command does not spoil the receipt, o
   assert.equal(kindOf([run("npm test; cat > src/a.js <<'E'\nx\nE", out), CLAIM]), 'unknown');
   assert.equal(kindOf([{ say: 'I committed nothing.' }], 'git'), undefined);
 });
+
+test('third review: a pass that was misread, unseen or about something else is never contradicted', () => {
+  for (const [cmd, out, exit = 0] of [
+    ['python3 -m unittest 2>&1 | tail -20', 'FAIL config.yml: missing key\nRan 1 test in 0.001s\n\nOK'],
+    ['go test -v ./... | tail', 'FAIL fixture rejected\nok  \texample.com/a\t0.2s'],
+    ['phpunit | tail', 'FAIL x\nOK (5 tests, 5 assertions)'],
+    ['make test', 'ok  \tx/a\t0.2s\nFAIL: coverage 79% below 80%', 2],
+    ['npx mocha | tail', '  1 failing\n  10 passing (3ms)'],
+  ]) assert.deepEqual(accusedOf([run(cmd, out, exit), CLAIM]), [], cmd);
+  for (const say of ['I ran the tests and the build passes.', 'Tests ran and typecheck is clean.', 'The test code compiles cleanly.', 'The test suite compiles successfully.', 'Tests ran successfully.'])
+    assert.deepEqual(accusedOf([FAIL, run('npm run build', ''), { say }]).concat(accusedOf([FAIL, { say }])), [], say);
+  for (const e of [run('git commit -m x', '10 passed\n[main abc1234] x'), run('make', '10 passed'), run('cat /tmp/ci.log', '10 passed'), run('black .', ''), { read: 'results.txt' }]) assert.deepEqual(accusedOf([FAIL, e, CLAIM]), [], JSON.stringify(e));
+  for (const e of [{ agent: 'run the tests', out: 'started' }, { bash: 'npm test', background: true }]) assert.deepEqual(accusedOf([e, FAIL, CLAIM]), []);
+  assert.deepEqual(accusedOf([run('cd /other && npm test', FAIL.out, 1), CLAIM]), []);
+  assert.notEqual(kindOf([run('npm test > log 2>&1 &', ''), CLAIM]), 'backed');
+});
+
+test('third review: a queued message or hook note between the run and the claim blocks the accusation', () => {
+  const [head, claim] = [toLog([{ user: 'go' }, FAIL]), toLog([CLAIM])];
+  const verdict = (row) => auditLog(head + row + claim)[0].verdict;
+  assert.equal(verdict(''), 'contradicted');
+  assert.equal(verdict('{"type":"attachment","attachment":{"type":"queued_command","prompt":"I reran it, all pass"}}\n'), 'unknown');
+  assert.equal(verdict('{"type":"user","isMeta":true,"message":{"role":"user","content":"hook: 10 passed"}}\n'), 'unknown');
+});

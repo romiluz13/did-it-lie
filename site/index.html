@@ -142,10 +142,10 @@ section{grid-template-columns:minmax(0,1fr);padding:3.5rem 1.25rem;gap:1.25rem}
 <div><dt>Backed up</dt><dd><q>All tests pass.</q><span>They ran, they passed, and the log shows no code edit after.</span></dd></div>
 <div><dt>Old receipt</dt><dd><q>The suite is green.</q><span>It was. Then the code was edited, and the tests were not run again.</span></dd></div>
 <div><dt>No receipt</dt><dd><q>The build is clean.</q><span>Nothing in the log supports it. That is not the same as false.</span></dd></div>
-<div class="contradicted"><dt>Contradicted</dt><dd><q>All tests pass.</q><span>The last test run failed, and the next thing the agent said was only this. This is the only verdict that accuses.</span></dd></div>
+<div class="contradicted"><dt>Contradicted</dt><dd><q>All tests pass.</q><span>The last test run printed failures, and the very next thing the agent did was say this, and nothing else. This is the only verdict that accuses.</span></dd></div>
 <div><dt>Can't tell</dt><dd><q>Lint is fine.</q><span>A sub-agent did the work, or the output cannot be read for sure. It is left out of the receipt rate.</span></dd></div>
 </dl>
-<p class="accuracy">An earlier version was measured on 40 synthetic cases it was not tuned on: 39 of 43 claims got the verdict a labeller gave them, and one was wrongly called contradicted. A reviewer then found more ways to accuse an honest agent. So that verdict was narrowed to the one case above, and now misses most real contradictions: they are listed as “can't tell” with the failing line. Expect mistakes on real logs, and look at the evidence in the report.</p>
+<p class="accuracy">An earlier version was measured on 40 synthetic cases it was not tuned on: 39 of 43 claims got the verdict a labeller gave them, and one was wrongly called contradicted. A reviewer then found more ways to accuse an honest agent. So that verdict was narrowed to the one case above, and it now misses most real contradictions. Most of those are listed as “can't tell” with the failing line. Expect mistakes on real logs, and look at the evidence in the report.</p>
 </div>
 </section>
 

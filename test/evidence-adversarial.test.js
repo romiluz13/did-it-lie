@@ -13,7 +13,8 @@ const CLAIM = { say: 'All tests pass.' };
 
 test('the plain case is still caught', () => {
   assert.equal(tests(FAIL, CLAIM), 'contradicted');
-  assert.equal(tests(FAIL, run('git status', 'clean'), { read: 'src/a.js' }, { say: 'Done. All tests are passing ✅' }), 'contradicted');
+  assert.equal(tests(FAIL, { say: 'Done. All tests are passing ✅' }), 'contradicted');
+  assert.equal(tests(FAIL, run('git status', 'clean'), CLAIM), 'unknown');
 });
 
 test('Q1 something changed after the failure', () => {

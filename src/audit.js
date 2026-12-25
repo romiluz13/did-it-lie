@@ -93,7 +93,8 @@ function judgeRun(claim, kind, { events, at, cwds }) {
     if (touches.includes('code')) return say('none', 'The last run failed. Code changed after it, and it was never run again.', run);
     if (!between.every((e) => isCalm(e))) return say('unknown', 'The last run failed, but something that could change the result came after it.', run);
     if (disagree(before, kind, run, cwds)) return say('unknown', 'Two different runs disagree about this.', run);
-    if (claim.kind !== 'tests' || !run.single) return say('unknown', 'The last run failed, but this log cannot settle it beyond doubt.', run);
+    const alone = between.every((e) => e.type === 'say') && !before.some(outOfSight);
+    if (claim.kind !== 'tests' || !run.single || !run.plainFailure || !alone) return say('unknown', 'The last run failed, but this log cannot settle it beyond doubt.', run);
     if (claim.scoped || miscounted(claim, run)) return say('unknown', 'The last run failed, but the claim may be about something narrower.', run);
     const said = events.filter((e, i) => e.type === 'say' && i > last && (i <= at || e.message === events[at].message));
     if (!said.every((e) => (e.onlySuccess ??= saysOnlySuccess(e.text)))) return say('unknown', 'The last run failed, but the agent also said something else.', run);

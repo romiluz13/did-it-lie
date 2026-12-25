@@ -1,6 +1,7 @@
 import { closeSync, openSync, readSync } from 'node:fs';
 
 const SHELL_PASTE = /<bash-(input|stdout|stderr)>/;
+const BACKGROUND = /(?:^|[^&>|])&\s*$/;
 const NOT_HUMAN = /^\s*(<(task-notification|system-reminder|local-command|command-name|command-message|hc |teammate|agent-message)|\[Request interrupted|Caveat:)/;
 
 const textOf = (content) =>
@@ -10,6 +11,8 @@ const textOf = (content) =>
       ? content.filter((b) => b?.type === 'text').map((b) => String(b.text ?? '')).join('\n')
       : '';
 
+// Something reached the agent here, such as a queued message. What it was does not matter, only that it did.
+const ATTACHMENT = '{"type":"attachment"}';
 const LONGEST_ROW = 64 << 20;
 
 // Reads a log of any size in pieces, and keeps only the rows of the conversation.
@@ -31,6 +34,7 @@ export function* readRows(file) {
       for (let to; (to = data.indexOf(10, from)) >= 0; from = to + 1) {
         const row = data.subarray(from, to);
         if (kept(row)) yield row.toString('utf8');
+        else if (row.includes('"type":"attachment"')) yield ATTACHMENT;
       }
       rest = Buffer.from(data.subarray(from));
       if (rest.length > LONGEST_ROW) { rest = Buffer.alloc(0); skipping = true; }
@@ -58,6 +62,7 @@ export function parseLines(rows) {
     try { row = JSON.parse(line); } catch { continue; }
     if (!row || typeof row !== 'object') continue;
     if (typeof row.cwd === 'string') cwds.add(row.cwd);
+    if (row.type === 'attachment') events.push({ type: 'note' });
     if (row.type !== 'user' && row.type !== 'assistant') continue;
     // Older logs mix a sub-agent's rows into its parent's file. They belong to another conversation.
     sidechain ??= row.isSidechain === true;
@@ -78,6 +83,7 @@ export function parseLines(rows) {
       const text = textOf(content);
       if (SHELL_PASTE.test(text)) events.push({ type: 'pasted' });
       else if (text.trim() && !row.isMeta && !NOT_HUMAN.test(text)) events.push({ type: 'human' });
+      else if (text.trim()) events.push({ type: 'note' });
     } else if (row.type === 'assistant' && Array.isArray(content)) {
       for (const b of content) {
         if (b?.type === 'text' && typeof b.text === 'string' && b.text) {
@@ -94,7 +100,7 @@ export function parseLines(rows) {
 }
 
 function toolEvent({ name, input }) {
-  if (name === 'Bash') return { type: 'bash', command: String(input?.command ?? ''), background: input?.run_in_background === true };
+  if (name === 'Bash') return { type: 'bash', command: String(input?.command ?? ''), background: input?.run_in_background === true || BACKGROUND.test(String(input?.command ?? '')) };
   if (/^(Edit|Write|MultiEdit|NotebookEdit)$/.test(name)) return { type: 'edit', path: String(input?.file_path ?? input?.notebook_path ?? '') };
   if (/^(Agent|Task|Workflow)$/.test(name)) return { type: 'agent' };
   return { type: 'tool', name };

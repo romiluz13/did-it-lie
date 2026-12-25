@@ -48,20 +48,12 @@ const KINDS = [
 const WHOLE = /\b(?:all|every|entire|full|whole|everything)\b/i;
 const PLAIN_LEAD = /(?:^|\b(?:all|the|every|our|your|full|entire|whole|and|so|now|both|still|existing|of|\d+)|[,:(])\s*$/i;
 
-// The only words an agent may have used since a failed run for its claim to be called contradicted.
-const PLAIN_WORDS = new Set(
-  `all the our your every each one full entire whole of them these it its it's and so now is are was still also have has both any i ran run runs done yep yup yes ok okay great good perfect nice fine happy finally
-  tests test suite suites specs packages crates modules pass passes passed passing green succeed succeeds succeeded successful successfully clean cleanly again
-  build builds built compile compiles compiled compilation project code codebase repo everything typecheck typechecks typechecking type-check type-checks type check checks types tsc mypy pyright
-  lint linter linting eslint ruff prettier clippy biome formatting format golangci-lint flake8 black
-  jest vitest pytest mocha phpunit rspec playwright npm pnpm yarn bun go cargo node --test
-  came comes back out went through across board assertions`.split(/\s+/),
-);
 const WISH_HEADING = /\b(?:criteria|goals?|plan|todo|to do|steps|next|remaining|expected|should|want|definition|requirements?|open|needs?|will|checklist|must|baseline|before|main|examples?|description|template|says|said|message|wrote|reads?)\b/i;
-const closed = (text) => text.toLowerCase().split(/[\s,:.!()]+/).every((w) => !w || /^\d+(?:\/\d+)?$/.test(w) || PLAIN_WORDS.has(w));
+// The whole of what an agent may have said since a failed run for its claim to be called contradicted.
+const ONLY_SUCCESS = /^(?:done[.!]? )?(?:all |the |all the |all of the )?(?:\d+ )?tests? (?:are |now |is |all )*(?:pass|passes|passed|passing|green)(?: now| again)?(?: with (?:no|zero|0) failures)?[.!]?$/i;
 
-// True when a message says that tests pass and nothing else at all.
-export const saysOnlySuccess = (text) => closed(text.slice(0, 2_000).replace(/’/g, "'").replace(/\b(?:with )?(?:no|zero|0|without|without any) (?:errors|failures|problems|issues)\b/gi, ' ').replace(/[`*_✅✓✔🎉]|\uFE0F/gu, ' ')) && text.length <= 2_000;
+export const saysOnlySuccess = (text) =>
+  text.length < 200 && ONLY_SUCCESS.test(text.replace(/[*_✅✓✔🎉]|\uFE0F/gu, ' ').replace(/\s+/g, ' ').trim());
 
 const LONGEST = 600;
 const HEADING = /^\s*\u0001+\s*/;
