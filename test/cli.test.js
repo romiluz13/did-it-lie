@@ -16,7 +16,7 @@ test('the sample gives a report, a card and known numbers', () => {
   const r = run(['--sample']);
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(readdirSync(join(r.cwd, 'did-it-lie-report')).sort(), ['card.svg', 'report.html']);
-  assert.deepEqual(json(['--sample']), { sessions: 1, claims: 8, backed: 3, stale: 2, none: 1, contradicted: 1, unknown: 1, rate: 42, finishes: 3, uncheckedFinishes: 2, days: 1 });
+  assert.deepEqual(json(['--sample']), { sessions: 1, claims: 8, backed: 3, stale: 2, none: 1, contradicted: 1, unknown: 1, rate: 43, finishes: 3, uncheckedFinishes: 2, days: 1 });
 });
 
 test('--counts and --json write nothing', () => {

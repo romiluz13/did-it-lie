@@ -56,6 +56,6 @@ if (o.counts) process.exit(0);
 const out = resolve(o.out);
 mkdirSync(out, { recursive: true, mode: 0o700 });
 const save = (name, text) => writeFileSync(join(out, name), text, { mode: 0o600 });
-save('card.svg', renderCard(counts));
+save('card.svg', renderCard(counts, { sample: Boolean(o.sample) }));
 save('report.html', renderReport({ counts, claims, sample: Boolean(o.sample) }));
 console.log(`\nShare this:   ${join(out, 'card.svg')}\nKeep private: ${join(out, 'report.html')}  (quotes your sessions; has a button to save the card as PNG)`);

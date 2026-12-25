@@ -84,7 +84,8 @@ function count(claims, sessions, days) {
   const finishes = claims.filter((c) => c.kind === 'done' || c.kind === 'fixed');
   return {
     sessions, claims: checkable.length, backed, stale, none, contradicted, unknown,
-    rate: rated ? Math.floor((100 * backed) / rated) : -1,
+    // 100 is kept for "every one of them".
+    rate: !rated ? -1 : backed === rated ? 100 : Math.min(99, Math.round((100 * backed) / rated)),
     finishes: finishes.length,
     uncheckedFinishes: finishes.filter((c) => c.unchecked).length,
     days,

@@ -74,7 +74,8 @@ function judgeRun(claim, kind, { events, at, cwds }) {
   const isGit = claim.kind === 'git';
   const touches = between.map((e) => touched(e, run.dir, cwds)).filter((t) => !isGit || t === 'code');
 
-  if (between.some(outOfSight)) return say('unknown', 'Work out of sight of this log came after the last run.', run);
+  const doubt = run.result === 'pass' ? (e) => e.type === 'agent' : outOfSight;
+  if (between.some(doubt)) return say('unknown', 'Work out of sight of this log came after the last run.', run);
   if (run.result === 'unknown') return say('unknown', 'A matching command ran, but its result cannot be read for sure.', run);
 
   if (run.result === 'fail') {

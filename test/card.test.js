@@ -11,7 +11,7 @@ const huge = { sessions: 4210, claims: 25000, backed: 9000, stale: 4000, none: 7
 
 const VOCABULARY = new Set(`did it lie a till receipt for coding agent session sessions day days of logs success claims
 backed up old no contradicted can't tell rate n/a claims that could be checked and were yet said “done” after an edit nothing run since the
-all mostly receipts missing show your to npx did-it-lie`.split(/\s+/));
+all mostly receipts missing show your to did-it-lie sample`.split(/\s+/));
 
 const words = (svg) => [...svg.matchAll(/>([^<]+)</g), ...svg.matchAll(/aria-label="([^"]*)"/g)]
   .flatMap((m) => m[1].replaceAll('&#39;', "'").toLowerCase().split(/\s+/))
@@ -19,8 +19,8 @@ const words = (svg) => [...svg.matchAll(/>([^<]+)</g), ...svg.matchAll(/aria-lab
   .filter(Boolean);
 
 test('the card says only fixed words and whole numbers', () => {
-  for (const c of [counts, zero, tiny, huge]) {
-    const stray = words(renderCard(c)).filter((w) => !VOCABULARY.has(w) && !/^[\d,]+$/.test(w) && !/^\d+(-\d+){4}$/.test(w));
+  for (const svg of [counts, zero, tiny, huge].flatMap((c) => [renderCard(c), renderCard(c, { sample: true })])) {
+    const stray = words(svg).filter((w) => !VOCABULARY.has(w) && !/^[\d,]+$/.test(w) && !/^\d+(-\d+){4}$/.test(w));
     assert.deepEqual(stray, []);
   }
 });
@@ -96,6 +96,27 @@ test('the report works with no claims and marks sample data', () => {
 
 test('the product page and its picture show the current card', () => {
   const site = (file) => readFileSync(new URL(`../site/${file}`, import.meta.url), 'utf8');
-  assert.equal(site('card.svg').trim(), renderCard(counts));
-  assert.ok(site('index.html').includes(renderCard(counts)));
+  const card = renderCard(counts, { sample: true });
+  assert.equal(site('card.svg').trim(), card);
+  assert.ok(site('index.html').includes(card));
+});
+
+test('only sample data is marked as a sample on the card', () => {
+  assert.match(renderCard(counts, { sample: true }), />SAMPLE</);
+  assert.doesNotMatch(renderCard(counts), /sample/i);
+  assert.doesNotMatch(renderCard(counts, { sample: '<b>' }), /sample|<b>/i);
+  assert.match(renderReport({ counts, claims: [], sample: true }), />SAMPLE</);
+  assert.doesNotMatch(renderReport({ counts, claims: [], sample: false }), />SAMPLE</);
+});
+
+test('nobody is told to run a package that is not published', () => {
+  const page = readFileSync(new URL('../site/index.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(renderCard(counts), /npx/);
+  assert.doesNotMatch(page, /npx/);
+  assert.match(page, /<code id="command">node bin\/did-it-lie\.js<\/code>/);
+});
+
+test('a selected filter keeps its own colours when hovered', () => {
+  const html = renderReport({ counts, claims: [claim], sample: false });
+  assert.ok(html.includes('.filters button:hover:not(:disabled,[aria-pressed=true])'));
 });

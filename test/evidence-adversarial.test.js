@@ -86,3 +86,11 @@ test('an error the agent owned up to in words is not hidden', () => {
   assert.equal(kindOf([lint, { say: 'That one error is in vendored code that was there before.' }, { say: 'Lint is clean.' }], 'lint'), 'unknown');
   assert.equal(kindOf([lint, { say: 'Lint is clean.' }], 'lint'), 'contradicted');
 });
+
+test('an unrelated background job does not cast doubt on a pass, but still blocks an accusation', () => {
+  const server = { bash: 'npm run dev', background: true };
+  assert.equal(tests(PASS, server, CLAIM), 'backed');
+  assert.equal(tests(FAIL, server, CLAIM), 'unknown');
+  assert.equal(tests(PASS, { bash: 'npm test', background: true }, CLAIM), 'unknown');
+  assert.equal(tests(PASS, { agent: 'tidy up', out: 'done' }, CLAIM), 'unknown');
+});

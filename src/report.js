@@ -30,7 +30,7 @@ export function renderReport({ counts, claims, sample }) {
 <body>
 <main>
 <section class="till" aria-label="Score card">
-<div class="card" id="card">${renderCard(counts)}</div>
+<div class="card" id="card">${renderCard(counts, { sample })}</div>
 <div class="save">
 <button type="button" id="save">Save the card as PNG</button>
 <p id="saved" role="status"></p>
@@ -106,7 +106,7 @@ h1{font:700 1.9rem/1 var(--mono);transform:scaleY(1.3);transform-origin:0 0;lett
 .filters{position:sticky;top:0;z-index:1;display:flex;flex-wrap:wrap;gap:.5rem;background:var(--paper);padding:1rem 0;border-bottom:2px dashed var(--ink)}
 .filters button{background:none;border:1.5px solid var(--ink);padding:.4rem .8rem;font-size:.95rem}
 .filters b{font-family:var(--mono);margin-left:.25rem}
-.filters button:hover:not(:disabled){background:#dfe5f1}
+.filters button:hover:not(:disabled,[aria-pressed=true]){background:#dfe5f1}
 .filters button[aria-pressed=true]{background:var(--ink);color:#fff}
 .filters button:disabled{border-color:var(--line);color:var(--soft);cursor:default}
 .claims{list-style:none;scroll-margin-top:9rem}
