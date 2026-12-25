@@ -139,7 +139,7 @@ export function receiptsOf(event) {
       else if (exit === 0 && chained) result = 'pass';
       else if (seen.passed && (!filtered || seen.safe) && !(alone && exit)) result = 'pass';
       kinds[kind] = {
-        result, single: segments.every((other, j) => j === i || (j > i && joins[j - 1] === '|' && SHOWS.test(other))), subset: kind === 'tests' && isSubset(s), command: s, line: seen.line,
+        result, changedAfter: segments.length > 1 && changedAfter(event, s), single: segments.every((other, j) => j === i || (j > i && joins[j - 1] === '|' && SHOWS.test(other))), subset: kind === 'tests' && isSubset(s), command: s, line: seen.line,
         total: seen.total, warned: kind === 'lint' && /\b[1-9]\d* warnings?\b/.test(event.output), dir: path.resolve(event.cwd || '/', dir),
       };
     }
@@ -162,6 +162,12 @@ export function changesOf(event) {
   if (harmless && !targets.length) return 'no';
   const risky = segments.some((s) => /^git\b.*\b(?:checkout|stash|pull|merge|reset|rebase|restore|cherry-pick|apply|switch|revert)\b|^(?:patch|codemod)\b|^(?:rm|cp|mv|tee|rsync|ln)\b.*\.(?:[cm]?[jt]sx?|py|rb|go|rs|java|kt|swift|c|cc|cpp|h|cs|php|vue|svelte|css|html|sql|sh|toml|ya?ml|json)\b|\s--?(?:fix|write)\b|\b(?:codegen|generate|gen|migrate|fix|format)\b|^(?:npm|pnpm|yarn|bun) (?:i|install|add|update|upgrade) [^-\s]/.test(s)) || /open\([^)]*['"][wa]\+?['"]|writeFile|write_text/.test(event.command);
   return risky ? 'maybe' : 'other';
+}
+
+// True when the same shell call may have changed code once this step had run.
+function changedAfter(event, step) {
+  const from = event.command.lastIndexOf(step.split(' ').slice(0, 2).join(' '));
+  return ['code', 'maybe'].includes(changesOf({ ...event, command: event.command.slice(Math.max(0, from)) }));
 }
 
 // True when the command names a part of the tests: a filter, a file, a package or a suite.

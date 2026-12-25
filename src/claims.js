@@ -1,5 +1,5 @@
 const NOT_ASSERTED =
-  /^(?:goals?|plan|todo|next|targets?|acceptance criteria|expected|definition of done|requirements?|steps?)\b|\?\s*$|\b(if|once|when|whenever|until|unless|should|would|could|might|may|will|going to|needs? to|have to|has to|make sure|makes sure|ensure|ensures|let me|let's|want|whether|expect|expected|assuming|hopefully|probably|likely|try|next|todo|plan|must|please|can you|not|never|cannot|unable|making|getting|as I|yet|before|claims?|claimed|says|said)\b|\w(n't|'ll)\b|\bafter (all |the |your )?(tests?|build|suite)\b/i;
+  /\b(?:committed|pushed) (?:nothing|no)\b|^(?:goals?|plan|todo|next|targets?|acceptance criteria|expected|definition of done|requirements?|steps?)\b|\?\s*$|\b(if|once|when|whenever|until|unless|should|would|could|might|may|will|going to|needs? to|have to|has to|make sure|makes sure|ensure|ensures|let me|let's|want|whether|expect|expected|assuming|hopefully|probably|likely|try|next|todo|plan|must|please|can you|not|never|cannot|unable|making|getting|as I|yet|before|claims?|claimed|says|said)\b|\w(n't|'ll)\b|\bafter (all |the |your )?(tests?|build|suite)\b/i;
 
 const PASS = String.raw`(?:pass(?:es|ed|ing)?|green|succeed(?:s|ed)?|clean)`;
 const NOT_OBJECT = String.raw`(?!\s+(?:the|a|an|through|to|into|along|it|over|around|their|its|by)\b)`;

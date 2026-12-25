@@ -131,3 +131,12 @@ test('second review: a very long log stays within seconds', () => {
   kindOf([FAIL, ...Array.from({ length: 4000 }, () => ({ say: `All tests pass. ${'word '.repeat(40)}` }))]);
   assert.ok(performance.now() - t < 4000, `${Math.round(performance.now() - t)} ms`);
 });
+
+test('an edit before the tests in the same command does not spoil the receipt, one after them does', () => {
+  const out = 'Tests: 44 passed, 44 total';
+  assert.equal(kindOf([run("sed -i '' 's/a/b/' src/a.js && npm test", out), CLAIM]), 'backed');
+  assert.equal(kindOf([run("cat > src/a.js <<'E'\nx\nE\nnpm test 2>&1 | tail -5", out), CLAIM]), 'backed');
+  assert.equal(kindOf([run('git stash && npm test; git stash pop', out), CLAIM]), 'unknown');
+  assert.equal(kindOf([run("npm test; cat > src/a.js <<'E'\nx\nE", out), CLAIM]), 'unknown');
+  assert.equal(kindOf([{ say: 'I committed nothing.' }], 'git'), undefined);
+});

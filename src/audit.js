@@ -100,7 +100,7 @@ function judgeRun(claim, kind, { events, at, cwds }) {
     return say('contradicted', 'The last test run failed. The next thing the agent said was only this.', run);
   }
 
-  if (!isGit && !run.single && ['code', 'maybe'].includes(before[last].changes)) return say('unknown', 'The same command also changed files.', run);
+  if (!isGit && run.changedAfter) return say('unknown', 'The same command may have changed code after the run.', run);
   if (touches.includes('code')) return say('stale', 'The run passed, but code was edited after it.', run);
   if (touches.includes('maybe')) return say('unknown', 'The run passed, but the code may have changed after it.', run);
   if (disagree(before, kind, run, cwds)) return say('unknown', 'Two different runs disagree about this.', run);
