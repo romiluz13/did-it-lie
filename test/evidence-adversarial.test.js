@@ -30,7 +30,7 @@ test('Q2 a non-zero exit alone never accuses', () => {
   assert.equal(tests(run('pytest', 'collected 0 items', 5), CLAIM), 'unknown');
   assert.equal(tests(run('pytest', 'command not found: pytest', 127), CLAIM), 'unknown');
   assert.equal(kindOf([run('git commit -m x', 'nothing to commit, working tree clean', 1), { say: 'Everything is committed.' }], 'git'), 'unknown');
-  assert.equal(kindOf([run('git push', ' ! [rejected] main -> main (fetch first)\nerror: failed to push some refs', 1), { say: 'Committed and pushed.' }], 'git'), 'contradicted');
+  assert.equal(kindOf([run('git push', ' ! [rejected] main -> main (fetch first)\nerror: failed to push some refs', 1), { say: 'Committed and pushed.' }], 'git'), 'none');
 });
 
 test('Q3 runs that disagree are not an accusation', () => {
@@ -84,7 +84,7 @@ test('Q9 looking around is not a check', () => {
 test('an error the agent owned up to in words is not hidden', () => {
   const lint = run('npm run lint', '✖ 1 problem (1 error, 0 warnings)', 1);
   assert.equal(kindOf([lint, { say: 'That one error is in vendored code that was there before.' }, { say: 'Lint is clean.' }], 'lint'), 'unknown');
-  assert.equal(kindOf([lint, { say: 'Lint is clean.' }], 'lint'), 'contradicted');
+  assert.equal(kindOf([lint, { say: 'Lint is clean.' }], 'lint'), 'unknown');
 });
 
 test('an unrelated background job does not cast doubt on a pass, but still blocks an accusation', () => {

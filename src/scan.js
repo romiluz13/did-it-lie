@@ -6,6 +6,7 @@ import { parseLines, readRows } from './log.js';
 import { auditEvents, CHECKABLE } from './audit.js';
 
 const DAY = 86_400_000;
+const EPOCH = Date.UTC(2024, 0, 1);
 const has = (text, words) => words.some((w) => text.toLowerCase().includes(w.toLowerCase()));
 
 export function defaultRoots(home = homedir(), env = process.env) {
@@ -36,7 +37,7 @@ function auditFile(file, { only, exclude, from }) {
   const log = parseLines(readRows(file));
   const where = [file, ...log.cwds].join('\n');
   if (has(where, exclude) || (only.length && !has(where, only))) return null;
-  const times = log.times.filter((t) => t >= from);
+  const times = log.times.filter((t) => t >= from && t > EPOCH && t < Date.now() + DAY);
   if (from > -Infinity ? !times.length : !log.events.length) return null;
   const range = times.reduce(([a, b], t) => [Math.min(a, t), Math.max(b, t)], [Infinity, -Infinity]);
   const session = basename(log.cwds[0] ?? '') || 'session';

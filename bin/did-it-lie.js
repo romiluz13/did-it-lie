@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { lstatSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { defaultRoots, scan } from '../src/scan.js';
@@ -59,7 +59,7 @@ if (lstatSync(out, { throwIfNoEntry: false })?.isSymbolicLink()) fail('The --out
 const isNew = mkdirSync(out, { recursive: true, mode: 0o700 });
 // Remove first, then create: a link planted under one of these names is never followed.
 const save = (name, text) => { rmSync(join(out, name), { force: true }); writeFileSync(join(out, name), text, { mode: 0o600, flag: 'wx' }); };
-if (isNew) save('.gitignore', '*\n');
+if (isNew || basename(out) === 'did-it-lie-report') save('.gitignore', '*\n');
 save('card.svg', renderCard(counts, { sample: Boolean(o.sample) }));
 save('report.html', renderReport({ counts, claims, sample: Boolean(o.sample) }));
 console.log(`\nShare this:   ${join(out, 'card.svg')}\nKeep private: ${join(out, 'report.html')}  (quotes your sessions; has a button to save the card as PNG)`);

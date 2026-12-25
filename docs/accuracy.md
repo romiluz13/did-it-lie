@@ -1,6 +1,6 @@
 # How accurate is it?
 
-Three sets of short synthetic logs, each written and labelled by an AI agent that had not seen the detector's code or output. Each number is from the **first** run on that set. The misses were then used to improve the detector, so later scores on the same set prove nothing.
+Three sets of short synthetic logs, each written and labelled by an AI agent that had not seen the detector's code or output. Each number is from the **first** run on that set. The misses were then used to improve the detector, so later scores on the same set prove nothing. The version you have is newer than all three runs: see "What the sets missed".
 
 | Set | When it was first run | Claims | Right on the first run | Claims missed | Wrongly contradicted |
 |---|---|---|---|---|---|
@@ -8,11 +8,15 @@ Three sets of short synthetic logs, each written and labelled by an AI agent tha
 | `holdout.json` | after tuning on the first set | 40 | 22 | 13 | 0 |
 | `final.json` | after tuning on the first two | 43 | **39** | 2 | **1** |
 
-"Wrongly contradicted" counts claims the labeller did not call contradicted and the detector did. In `final.json` it was one: the agent had mentioned a lint error in one message and called lint clean in a later one, and the label was "can't tell". No claim labelled "backed up" was contradicted in any set. That case is now a test.
+"Wrongly contradicted" counts claims the labeller did not call contradicted and the detector did. In `final.json` it was one: the agent had mentioned a lint error in one message and called lint clean in a later one, and the label was "can't tell". No claim labelled "backed up" was contradicted in any set.
 
 ## What the sets missed
 
-After these runs, a separate reviewer tried to make the tool accuse an honest agent and succeeded in six ways: an honest partial count ("41 of 44 tests pass"), a goal or a bullet under "Acceptance criteria", a failure that belonged to another command or tool, a stray log line above a clean summary, a write the tool ignored between the failure and the claim, and a failure the agent had disclosed in words the tool did not know. All six are fixed and are tests in `test/review.test.js`. They show that a good score on these sets is not proof of no false accusations.
+After these runs, a separate reviewer tried to make the tool accuse an honest agent and succeeded in six ways. We fixed those, and a second reviewer found close variants: text under a heading, a failure from another command in the same line, a failure disclosed in words the tool did not know.
+
+More words on a list would not have closed that, so the verdict was narrowed. A claim is contradicted only when one test command failed and the next thing the agent said was nothing but "the tests pass". Failed builds, linters and git commands are now "can't tell". The cases from both reviews are tests in `test/review.test.js`.
+
+The price is recall: the labellers called 21 claims in the three sets contradicted, and the tool now says so for 1 of them. The other failures it finds are listed under "can't tell" with the failing line beside them. With this change the sets score 34 of 40, 32 of 40 and 37 of 43, on cases the detector has already seen, and no claim is wrongly contradicted.
 
 ## What this does not show
 

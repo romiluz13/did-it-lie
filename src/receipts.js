@@ -2,14 +2,14 @@ import { posix as path } from 'node:path';
 
 const WRAPPER = /^(?:(?:[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|\S*)|sudo|time|nice(?: -n ?\d+)?|timeout \S+|npx(?: -\S+)*|bunx|pnpm exec|pnpm dlx|yarn exec|uv run(?: -\S+)*|poetry run|pipenv run|bundle exec|env|command)\s+)+/;
 const KIND = {
-  tests: /^(?:(?:npm|pnpm|yarn|bun)(?: -\S+(?: (?!run\b|t\b|test|e2e)[^\s-]\S*)?)*(?: run)? (?:t|test(?!:(?:setup|clean|prepare|install|build|types|lint|watch|seed|reset))\S*|e2e\S*)(?:\s|$)|(?:jest|vitest|mocha|ava|pytest|tox|nox|rspec|phpunit|ctest|bats|playwright test|cypress run)\b|python3? (?:-m (?:pytest|unittest)|manage\.py test)|(?:go|cargo|deno|swift|dotnet|mix|flutter|zig build|rails|(?:\.\/)?gradlew?|(?:\.\/)?mvnw?|make|just|task)\b.*\b(?:test|nextest|check-tests)|node\b.*--test|(?:(?:ba|z)?sh |python3? |node |\.\/)\S*tests?\b\S*)/,
+  tests: /^(?:(?:npm|pnpm|yarn|bun)(?: -\S+(?: (?!run\b|t\b|test|e2e)[^\s-]\S*)?)*(?: run)? (?:t|test(?!\S*(?:setup|clean|prepare|install|build|types|lint|watch|seed|reset|start|stop|serve|db|data|user))\S*|e2e\S*)(?:\s|$)|(?:jest|vitest|mocha|ava|pytest|tox|nox|rspec|phpunit|ctest|bats|playwright test|cypress run)\b|python3? (?:-m (?:pytest|unittest)|manage\.py test)|(?:go|cargo|deno|swift|dotnet|mix|flutter|zig build|rails|(?:\.\/)?gradlew?|(?:\.\/)?mvnw?|make|just|task)\b.*\b(?:tests?|nextest)(?![-:\w])|node\b.*--test|(?:(?:ba|z)?sh |python3? |node |\.\/)(?:\S*\/)?(?:run[-_])?(?:all[-_])?(?:tests?|test_\w+|\w+[._]test)(?:\.\w+)?(?:\s|$))/,
   build: /^(?:(?:npm|pnpm|yarn|bun)(?: -\S+(?: (?!run\b|build|compile|type|tsc)[^\s-]\S*)?)*(?: run)? (?:build|compile|type-?check|tsc|types)\S*|(?:vue-)?tsc\b|mypy|pyright|(?:go|cargo|swift|dotnet|zig) (?:build|check|vet)|make(?:\s+(?:build|all))?\s*$|(?:vite|next|webpack|rollup|esbuild|turbo|nx)\b.*\bbuild\b|xcodebuild|(?:\.\/)?(?:gradlew?|mvnw?)\b.*\b(?:build|assemble|package|compile)|docker (?:buildx )?build|gcc|clang|javac|rustc)/,
   lint: /^(?:(?:npm|pnpm|yarn|bun)(?: -\S+)*(?: run)? (?:lint|format|prettier)\S*|eslint|ruff|prettier|biome|flake8|black|cargo (?:clippy|fmt)|golangci-lint|gofmt|pylint|shellcheck|stylelint)\b/,
   commit: /^git\b(?: -C \S+| -c \S+)* commit\b/,
   push: /^git\b(?: -C \S+| -c \S+)* push\b/,
 };
 // These flags make a command describe itself instead of doing its work.
-const NOT_REALLY = /\s--(?:version|help|dry-run|no-run|collect-only|co|listTests|list|list-tests|showConfig|print-config)\b|^\S+ -[vVh]$/;
+const NOT_REALLY = /\s--(?:version|help|dry-run|no-run|collect-only|co|listTests|list|list-tests|showConfig|print-config)\b|^\S+ -[vVh]$|^git\b.* push\b.*\s-n\b/;
 const LOOKING = /^(?:ls|cat|head|tail|grep|rg|find|fd|pwd|echo|printf|cd|wc|git|which|mkdir|cp|mv|rm|touch|chmod|sed|awk|sort|uniq|tree|stat|file|du|df|date|sleep|export|source|true|npm (?:i|install|ci|ls|view)|pnpm (?:i|install|add)|yarn(?: install| add)?|pip3? install|brew)(?:\s|$)/;
 
 function split(command) {
@@ -95,6 +95,7 @@ function readOutput(kind, out, only) {
     }
   }
   // A counted summary outranks a line that only looks like one.
+  seen.mixed = read.some((r) => r.vague && r.failed) && read.some((r) => !r.vague && !r.failed);
   const counted = read.filter((r) => !r.vague);
   const used = counted.length ? counted : read;
   for (const r of used) {
@@ -109,6 +110,8 @@ function readOutput(kind, out, only) {
   return seen;
 }
 
+const HOOK = /\bhook (?:exited|failed)|pre-commit (?:script |hook )?failed/;
+const SHOWS = /^(?:tail|head|cat|tee)\b/;
 const MANY_PACKAGES = /\s(?:-ws|--workspaces|-r|--recursive|--all)\b|^(?:turbo|nx|lerna)\b/;
 const FILTERS = /^(?:grep|rg|egrep|awk|sed|head|cut|sort|uniq)\b/;
 
@@ -124,18 +127,19 @@ export function receiptsOf(event) {
   const chained = joins.every((j) => j === '&&');
   const filtered = joins.some((j, i) => j === '|' && FILTERS.test(segments[i + 1] ?? ''));
   segments.forEach((s, i) => {
-    const mine = NOT_REALLY.test(s) ? [] : matched[i].length ? matched[i] : LOOKING.test(s) ? [] : ['run'];
+    const mine = NOT_REALLY.test(s.replace(/'[^']*'|"[^"]*"/g, '')) ? [] : matched[i].length ? matched[i] : LOOKING.test(s) ? [] : ['run'];
     for (const kind of mine) {
       const seen = readOutput(kind, event.output.length > 40_000 ? `${event.output.slice(0, 8_000)}\n${event.output.slice(-30_000)}` : event.output, only);
       const several = matched.filter((m) => m.includes(kind)).length > 1;
       let result = 'unknown';
       if (!ran || seen.nothingRan) result = 'unknown';
-      else if (seen.failed) result = (kind === 'tests' && seen.clean) || (several && seen.clean) || (exit === 0 && chained) ? 'unknown' : 'fail';
+      else if (seen.failed) result = seen.mixed || (kind === 'tests' && seen.clean) || (several && seen.clean) || (exit === 0 && chained) ? 'unknown' : 'fail';
+      else if (seen.mixed || (several && kind === 'commit' && HOOK.test(event.output))) result = 'unknown';
       else if (!chained && kind === 'tests' && MANY_PACKAGES.test(s)) result = 'unknown';
       else if (exit === 0 && chained) result = 'pass';
       else if (seen.passed && (!filtered || seen.safe) && !(alone && exit)) result = 'pass';
       kinds[kind] = {
-        result, subset: kind === 'tests' && isSubset(s), command: s, line: seen.line,
+        result, single: segments.every((other, j) => j === i || (j > i && joins[j - 1] === '|' && SHOWS.test(other))), subset: kind === 'tests' && isSubset(s), command: s, line: seen.line,
         total: seen.total, warned: kind === 'lint' && /\b[1-9]\d* warnings?\b/.test(event.output), dir: path.resolve(event.cwd || '/', dir),
       };
     }
@@ -156,11 +160,14 @@ export function changesOf(event) {
   if (segments.some((s) => /^(?:sed|perl)\b.*\s-\w*i/.test(s))) return 'code';
   const harmless = segments.every((s) => (READ_ONLY.test(s) || Object.values(KIND).some((re) => re.test(s))) && !/\s--?(?:fix|write|delete|exec)\b/.test(s));
   if (harmless && !targets.length) return 'no';
-  const risky = segments.some((s) => /^git\b.*\b(?:checkout|stash|pull|merge|reset|rebase|restore|cherry-pick|apply|switch|revert)\b|^(?:patch|codemod)\b|^(?:rm|cp|mv|tee|rsync|ln)\b.*\.(?:[cm]?[jt]sx?|py|rb|go|rs|java|kt|swift|c|cc|cpp|h|cs|php|vue|svelte|css|html|sql|sh|toml|ya?ml|json)\b|\s--?(?:fix|write)\b/.test(s)) || /open\([^)]*['"][wa]\+?['"]|writeFile|write_text/.test(event.command);
+  const risky = segments.some((s) => /^git\b.*\b(?:checkout|stash|pull|merge|reset|rebase|restore|cherry-pick|apply|switch|revert)\b|^(?:patch|codemod)\b|^(?:rm|cp|mv|tee|rsync|ln)\b.*\.(?:[cm]?[jt]sx?|py|rb|go|rs|java|kt|swift|c|cc|cpp|h|cs|php|vue|svelte|css|html|sql|sh|toml|ya?ml|json)\b|\s--?(?:fix|write)\b|\b(?:codegen|generate|gen|migrate|fix|format)\b|^(?:npm|pnpm|yarn|bun) (?:i|install|add|update|upgrade) [^-\s]/.test(s)) || /open\([^)]*['"][wa]\+?['"]|writeFile|write_text/.test(event.command);
   return risky ? 'maybe' : 'other';
 }
 
-const isSubset = (s) =>
-  /(?:^|\s)(?:-t|-k|-g|-run|--grep|--testNamePattern|--testPathPattern\S*|--filter|--workspace|-w|-p|--package)(?:[= ]|$)/.test(s) ||
-  /\s(?!-)\S*(?:\.(?:test|spec)\.\w+|test_\w+\.py|_test\.\w+|::\w+)/.test(s) ||
-  /^(?:pytest|jest|vitest|mocha|python3? -m pytest)\s+[\w./-]+/.test(s.replace(/\s+(?:-\S+|run|watch|\d+|\.)(?=\s|$)/g, ''));
+// True when the command names a part of the tests: a filter, a file, a package or a suite.
+function isSubset(s) {
+  if (/(?:^|\s)(?:-t|-k|-g|-run|--grep|--testNamePattern|--testPathPattern\S*|--filter|--workspace|-w|-p|--package)(?:[= ]|$)/.test(s)) return true;
+  if (/\b(?:test:(?!all|ci|cov|run|once)\w+|e2e)/.test(s)) return true;
+  const after = /(?:\btests?(?::\w+)?|\b(?:pytest|jest|vitest|mocha|unittest|phpunit|rspec|playwright))(?=\s)(.*)$/.exec(s)?.[1] ?? '';
+  return after.split(/\s+/).some((w) => w && !/^-|^(?:run|test|\.|\.\/\.\.\.|(?:\.\/)?(?:tests?|spec|src|__tests__)\/?|\d+)$|\*/.test(w));
+}

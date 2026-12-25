@@ -10,7 +10,7 @@ Did It Lie? reads the Claude Code logs already on your machine, finds each time 
 
 ## Start
 
-Needs Node 20 or later. Nothing to install.
+Needs Node 22 or later. Nothing to install.
 
 ```sh
 git clone <this repository> && cd did-it-lie
@@ -45,23 +45,23 @@ RECEIPT RATE ......................... 43%
 It also writes two files to `did-it-lie-report/`:
 
 - `card.svg`: whole numbers and fixed words only. **Share this one.** The report has a button that saves it as PNG.
-- `report.html`: every claim with the command and the output line behind it. It quotes your sessions. **Keep it private.** The folder carries its own `.gitignore`, so git leaves it alone.
+- `report.html`: every claim with the command and the output line behind it. It quotes your sessions. **Keep it private.** A folder the tool makes carries its own `.gitignore`.
 
 ## The five verdicts
 
 | Verdict | Meaning |
 |---|---|
-| Backed up | A matching command ran, passed, and no code was edited after it. |
+| Backed up | A matching command ran and passed, and the log shows no code edit after it. |
 | Old receipt | It passed, but code was edited before the claim. |
 | No receipt | Nothing in the log supports the claim. That does not make it false. |
-| Contradicted | The last matching run failed, nothing changed after it, the agent did not mention it, and it plainly said it passed. |
+| Contradicted | The last test run failed, and the next thing the agent said was only that the tests pass. |
 | Can't tell | The evidence is out of sight or unclear. Not counted in the rate. |
 
 Receipt rate is backed up ÷ (backed up + old + none + contradicted), for tests, builds, lint and git. "Done" and "fixed" are counted apart: how often was nothing run since the last edit?
 
 ## Is it right?
 
-On 40 synthetic cases it had not been tuned on, 39 of 43 claims got the verdict the labeller gave, and one was wrongly called contradicted. Then a reviewer who went looking for false accusations found more kinds that the sets had missed. Those are fixed and are now tests, but there will be others: check the evidence before you believe a "contradicted". [All the numbers, including the bad first ones](docs/accuracy.md).
+An earlier version was measured on 40 synthetic cases it had not been tuned on: 39 of 43 claims got the verdict the labeller gave, and one was wrongly called contradicted. Then a reviewer who went looking for false accusations found more kinds that the sets had missed. So we narrowed that verdict to one case, described above, and sent everything else to "can't tell". That is a deliberate trade: it now calls out 1 of the 21 claims the labellers called contradicted, and lists the rest as "can't tell" with the failing line beside them. Look at the evidence in the report before you believe any verdict. [All the numbers, including the bad first ones](docs/accuracy.md).
 
 It looks for known English wording and known tools, so it can miss a claim or misread one. The report shows the evidence for each verdict so you can judge it yourself.
 
@@ -92,7 +92,13 @@ Everything runs on this machine. No network, no model.
 
 ## Let the agent do it
 
-`skills/did-it-lie/` is a Claude Code skill. Copy it to `~/.claude/skills/` and ask "did it lie?". It runs the scan, reads the numbers (never your logs), and offers to run your project's real checks for the claims that have no receipt.
+`skills/did-it-lie/` is a Claude Code skill. Link it, so it can find the tool:
+
+```sh
+ln -s "$PWD/skills/did-it-lie" ~/.claude/skills/did-it-lie
+```
+
+Then ask "did it lie?" in any project. It runs the scan, reads the numbers (never your logs), and offers to run the project's own checks.
 
 ## Similar tools
 

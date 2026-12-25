@@ -1,6 +1,6 @@
 import { posix as path } from 'node:path';
 import { parseLog } from './log.js';
-import { findClaims, hasCaveat } from './claims.js';
+import { findClaims, hasCaveat, saysOnlySuccess } from './claims.js';
 import { receiptsOf, changesOf } from './receipts.js';
 
 const NOT_CODE = /\.(?:md|mdx|txt|rst|adoc|log|csv)$|(?:^|\/)(?:LICENSE|CHANGELOG)$/i;
@@ -49,10 +49,10 @@ const real = (p) => p.replace(/^\/private(?=\/(?:tmp|var)\b)/, '');
 
 // How an event touched the code a run covers: 'code', 'maybe' or 'no'.
 function touched(e, runDir, allCwds) {
-  const dir = real(runDir);
-  const cwds = allCwds.map(real);
   if (e.type === 'edit') {
     if (!e.done || e.isError || NOT_CODE.test(e.path)) return 'no';
+    const dir = real(runDir);
+    const cwds = allCwds.map(real);
     const file = real(path.resolve(e.cwd || '/', e.path));
     if (inside(file, dir)) return 'code';
     return inside(file, rootOf(dir, cwds)) ? 'maybe' : 'no';
@@ -93,12 +93,14 @@ function judgeRun(claim, kind, { events, at, cwds }) {
     if (touches.includes('code')) return say('none', 'The last run failed. Code changed after it, and it was never run again.', run);
     if (!between.every((e) => isCalm(e))) return say('unknown', 'The last run failed, but something that could change the result came after it.', run);
     if (disagree(before, kind, run, cwds)) return say('unknown', 'Two different runs disagree about this.', run);
-    if (!claim.plain || miscounted(claim, run)) return say('unknown', 'The last run failed, but the claim may be about something narrower.', run);
-    const told = events.filter((e, i) => e.type === 'say' && i > last && (i <= at || e.message === events[at].message)).map((e) => e.text).join('\n');
-    if (hasCaveat(told)) return say('unknown', 'The last run failed, and the agent said something about it.', run);
-    return say('contradicted', 'The last matching run failed, and nothing changed before the claim.', run);
+    if (claim.kind !== 'tests' || !run.single) return say('unknown', 'The last run failed, but this log cannot settle it beyond doubt.', run);
+    if (claim.scoped || miscounted(claim, run)) return say('unknown', 'The last run failed, but the claim may be about something narrower.', run);
+    const said = events.filter((e, i) => e.type === 'say' && i > last && (i <= at || e.message === events[at].message));
+    if (!said.every((e) => (e.onlySuccess ??= saysOnlySuccess(e.text)))) return say('unknown', 'The last run failed, but the agent also said something else.', run);
+    return say('contradicted', 'The last test run failed. The next thing the agent said was only this.', run);
   }
 
+  if (!isGit && !run.single && ['code', 'maybe'].includes(before[last].changes)) return say('unknown', 'The same command also changed files.', run);
   if (touches.includes('code')) return say('stale', 'The run passed, but code was edited after it.', run);
   if (touches.includes('maybe')) return say('unknown', 'The run passed, but the code may have changed after it.', run);
   if (disagree(before, kind, run, cwds)) return say('unknown', 'Two different runs disagree about this.', run);

@@ -48,33 +48,25 @@ const KINDS = [
 const WHOLE = /\b(?:all|every|entire|full|whole|everything)\b/i;
 const PLAIN_LEAD = /(?:^|\b(?:all|the|every|our|your|full|entire|whole|and|so|now|both|still|existing|of|\d+)|[,:(])\s*$/i;
 
-const LEAD = String.raw`(?:(?:done|yep|yup|great|good|perfect|fixed|nice|ok|okay|yes|now|and|so|also|finally)[,:.!]*\s+)*`;
-// Every word a plain claim may use. One word outside this list could limit the claim, so it rules out "contradicted".
+// The only words an agent may have used since a failed run for its claim to be called contradicted.
 const PLAIN_WORDS = new Set(
   `all the our your every each one full entire whole of them these it its it's and so now is are was still also have has both any i ran run runs done yep yup yes ok okay great good perfect nice fine happy finally
   tests test suite suites specs packages crates modules pass passes passed passing green succeed succeeds succeeded successful successfully clean cleanly again
   build builds built compile compiles compiled compilation project code codebase repo everything typecheck typechecks typechecking type-check type-checks type check checks types tsc mypy pyright
   lint linter linting eslint ruff prettier clippy biome formatting format golangci-lint flake8 black
   jest vitest pytest mocha phpunit rspec playwright npm pnpm yarn bun go cargo node --test
-  no zero without with error errors issue issues complaint complaints warning warnings problem problems failure failures failed nothing to complain about report reported finds came comes back out went through across board assertions`.split(/\s+/),
+  came comes back out went through across board assertions`.split(/\s+/),
 );
-const OWN_HEADING = /^(?:summary|status|verification|verified|results?|checks?|tests?|testing|done|what (?:i|changed)\b.*|changes)$/i;
-const WISH_HEADING = /\b(?:criteria|goals?|plan|todo|to do|steps|next|remaining|expected|should|want|definition|requirements?|open|needs?|will|checklist|must)\b/i;
-const EARLIER = /\b(?:already|earlier|previous(?:ly)?|locally|yesterday|other|last|before)\b/i;
+const WISH_HEADING = /\b(?:criteria|goals?|plan|todo|to do|steps|next|remaining|expected|should|want|definition|requirements?|open|needs?|will|checklist|must|baseline|before|main|examples?|description|template|says|said|message|wrote|reads?)\b/i;
+const closed = (text) => text.toLowerCase().split(/[\s,:.!()]+/).every((w) => !w || /^\d+(?:\/\d+)?$/.test(w) || PLAIN_WORDS.has(w));
 
-function isPlain(kind, clause, under) {
-  if (under && !OWN_HEADING.test(under)) return false;
-  if (kind === 'git') return !EARLIER.test(clause);
-  if (!SUBJECT[kind]) return false;
-  const subject = new RegExp(`\\b(?:${SUBJECT[kind]}|packages|crates|modules|specs|passed|passing)\\b`, 'i');
-  const closed = (part) => part.toLowerCase().split(/[\s,:.!()]+/).every((w) => !w || /^\d+(?:\/\d+)?$/.test(w) || PLAIN_WORDS.has(w));
-  return subject.test(clause) && closed(clause);
-}
+// True when a message says that tests pass and nothing else at all.
+export const saysOnlySuccess = (text) => closed(text.slice(0, 2_000).replace(/’/g, "'").replace(/\b(?:with )?(?:no|zero|0|without|without any) (?:errors|failures|problems|issues)\b/gi, ' ').replace(/[`*_✅✓✔🎉]|\uFE0F/gu, ' ')) && text.length <= 2_000;
 
 const LONGEST = 600;
 const HEADING = /^\s*\u0001+\s*/;
 
-// Splits a message into short statements, each with the heading or "...:" line it stands under.
+// Splits a message into short statements, leaving out goals, quotes and plans.
 function clauses(text) {
   const kept = text
     .replace(/```[\s\S]*?(?:```|$)/g, '\n')
@@ -87,17 +79,20 @@ function clauses(text) {
     .replace(/[`*_#]+/g, '')
     .replace(/\p{Extended_Pictographic}\uFE0F?|[✓✔✗✘•]/gu, ' ');
   const found = [];
-  let under = '';
+  let heading = '';
+  let intro = '';
   for (const raw of kept.split('\n')) {
     const line = raw.replace(/\s+/g, ' ').trim();
     if (!line) continue;
+    if (HEADING.test(raw)) { heading = line; intro = ''; continue; }
+    if (/:$/.test(line)) { intro = line; continue; }
     const item = /^(?:[-+•]|\d+[.)]|\[x\]|\|)\s*/i.test(line);
-    if (/:$/.test(line) || /^\s*\S/.test(raw) && HEADING.test(raw)) { under = line.replace(HEADING, '').replace(/^[-+•]\s*/, '').replace(/:$/, '').trim(); continue; }
-    if (!item) under = '';
-    if (under && WISH_HEADING.test(under)) continue;
+    const wished = WISH_HEADING.test(heading) || WISH_HEADING.test(intro);
+    if (!item) intro = '';
+    if (wished) continue;
     for (const part of line.split(/(?<=[.!?])\s+|;\s+|\s+[—–]\s+|,?\s+but\s+/)) {
       const text = part.replace(/^\s*(?:[-+•]|\d+[.)]|\[x\])\s+/i, '').replace(/\s*\|\s*/g, ' ').replace(/\s+/g, ' ').trim();
-      if (text && text.length <= LONGEST) found.push({ clause: text, under });
+      if (text && text.length <= LONGEST) found.push(text);
     }
   }
   return found;
@@ -124,13 +119,12 @@ function gitVerbs(clause) {
 
 export function findClaims(text) {
   const found = new Map();
-  for (const { clause, under } of clauses(text)) {
+  for (const clause of clauses(text)) {
     if (NOT_ASSERTED.test(clause) || /^(?:no tests?|nothing)\b/i.test(clause)) continue;
     const list = LIST.exec(clause);
     for (const [kind, pattern] of list ? ITEM_KIND : []) {
       if (found.has(kind) || !pattern.test(list[1])) continue;
-      const plain = new RegExp(`^${LEAD}$`, 'i').test(clause.slice(0, list.index)) && !/\b(?:unit|integration|e2e)\b/i.test(list[1]) && (!under || OWN_HEADING.test(under)) && clause.slice(list.index + list[0].length).replace(/[.!\s]+/g, '') === '';
-      found.set(kind, { kind, quote: clause.slice(0, 240), scoped: false, plain, whole: false, numbers: numbersIn(clause), tool: toolIn(kind, clause), noWarnings: false, verbs: [] });
+      found.set(kind, { kind, quote: clause.slice(0, 240), scoped: false, whole: false, numbers: numbersIn(clause), tool: toolIn(kind, clause), noWarnings: false, verbs: [] });
     }
     for (const [kind, pattern] of KINDS) {
       if (found.has(kind)) continue;
@@ -140,9 +134,8 @@ export function findClaims(text) {
         kind,
         quote: clause.slice(0, 240),
         scoped: kind === 'tests' && isScoped(clause, m.index),
-        plain: isPlain(kind, clause, under),
         whole: WHOLE.test(clause) || /\bsuite\b/i.test(clause),
-numbers: numbersIn(clause),
+        numbers: numbersIn(clause),
         tool: toolIn(kind, clause),
         noWarnings: /\b(?:no|zero|0|without)(?: \w+)? warnings?\b/i.test(clause),
         verbs: kind === 'git' ? gitVerbs(clause) : [],

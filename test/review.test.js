@@ -24,7 +24,7 @@ test('1 an honest partial count is not contradicted', () => {
 
 test('2 goals, criteria and other places are not claims about this run', () => {
   for (const say of ['Acceptance criteria:\n- All tests pass', 'Goal: the build works and all tests pass.', 'On main the build is clean and all tests pass.', 'packages/web:\n- All tests pass']) notAccused([FAIL, { say }], 'tests', say);
-  assert.equal(kindOf([FAIL, { say: 'Summary:\n- All tests pass' }]), 'contradicted');
+  assert.equal(kindOf([FAIL, { say: 'Done.\n\n**All tests pass!** ✅' }]), 'contradicted');
 });
 
 test('3 a failure belongs to the command and tool that failed', () => {
@@ -99,4 +99,35 @@ test('10 odd rows and closed folders cost only themselves, and no path is printe
   assert.equal(r.status, 0, r.stderr);
   assert.equal(JSON.parse(r.stdout).none, 1);
   assert.ok(!(r.stdout + r.stderr).includes('secret-client'));
+});
+
+const accusedOf = (events) => auditLog(toLog([{ user: 'go' }, ...events])).filter((c) => c.verdict === 'contradicted').map((c) => c.quote);
+
+test('second review: only "the tests pass" right after one failed test command is contradicted', () => {
+  assert.deepEqual(accusedOf([FAIL, CLAIM]), ['All tests pass.']);
+  assert.equal(accusedOf([FAIL, { say: 'All 44 tests pass with no failures.' }]).length, 1);
+  for (const say of ['Here is the commit message:\n\nAll tests pass.', '## Baseline on main\n\nAll tests pass.', '**Test plan**\n\nAll tests pass.', 'The README says:\n\nAll tests pass.', 'All tests pass. That is false.', 'All tests pass. Sadly, auth regressed.', 'Tests pass. 3 to go in auth.', '| Tests pass | no |', 'The tests pass with failures.', 'All tests pass, no?', 'All tests pass. En auth hay 3 en rojo.', 'Refactored the cart. All tests pass.'])
+    assert.deepEqual(accusedOf([FAIL, { say }]), [], say);
+  const hook = run('git commit -m x', 'husky - pre-commit script failed (code 1)', 1);
+  for (const say of ['The lockfile is committed in this repo, so the hook reads it.', 'No changes are committed.', 'Committed.']) assert.deepEqual(accusedOf([hook, { say }]), [], say);
+  assert.equal(kindOf([hook, run('git commit -m "Add --help flag"', '[main abc1234] Add --help flag'), { say: 'Committed.' }], 'git'), 'backed');
+  for (const [cmd, out] of [['go build ./... && go test ./...', './a_test.go:12:3: undefined: y'], ['npm run build && npm test', 'built in 1.2s\nsrc/a.test.ts(1,1): error TS2322: x'], ['npx eslint . ; npx prettier --check .', '[warn] Code style issues found in 2 files.']])
+    for (const say of ['The build is clean.', 'Lint is clean.']) assert.deepEqual(accusedOf([run(cmd, out, 1), { say }]), [], cmd);
+  for (const cmd of ['git stash && npm test; git stash pop', 'git checkout main && npm test; git checkout -', "npm test; sed -i '' 's/a/b/' src/a.js"]) assert.deepEqual(accusedOf([PASS, run(cmd, 'Tests: 3 failed, 41 passed, 44 total', 1), CLAIM]), [], cmd);
+});
+
+test('second review: part of the tests, other programs and hidden failures do not back a claim', () => {
+  for (const cmd of ['npm test -- auth', 'npm run test:unit', 'go test ./pkg/a', 'cargo test auth', 'node --test test/a.js', 'make test-data', 'npm run test:db:start', './create-test-user.sh']) assert.notEqual(kindOf([run(cmd), CLAIM]), 'backed', cmd);
+  for (const cmd of ['npm test', 'npm run test:ci', 'go test ./...', 'cargo test', 'pytest tests/', 'node --test test/*.test.js', 'make test']) assert.equal(kindOf([run(cmd), CLAIM]), 'backed', cmd);
+  assert.notEqual(kindOf([run('go test ./...; npm test', '--- FAIL: TestA\nFAIL\nTests: 4 passed, 4 total'), CLAIM]), 'backed');
+  assert.notEqual(kindOf([run('git commit -m a; git commit -m b', '[main abc1234] a\nhusky - pre-commit hook exited with code 1', 1), { say: 'Both are committed.' }], 'git'), 'backed');
+  assert.notEqual(kindOf([run('git push -n', 'main -> main'), { say: 'Pushed.' }], 'git'), 'backed');
+  for (const cmd of ['python3 fix.py', 'npm run codegen', 'npm install x@2']) assert.notEqual(kindOf([PASS, run(cmd), CLAIM]), 'backed', cmd);
+  assert.notEqual(kindOf([run("npm test && sed -i '' 's/a/b/' src/a.js", 'Tests: 44 passed, 44 total'), CLAIM]), 'backed');
+});
+
+test('second review: a very long log stays within seconds', () => {
+  const t = performance.now();
+  kindOf([FAIL, ...Array.from({ length: 4000 }, () => ({ say: `All tests pass. ${'word '.repeat(40)}` }))]);
+  assert.ok(performance.now() - t < 4000, `${Math.round(performance.now() - t)} ms`);
 });

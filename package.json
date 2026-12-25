@@ -5,7 +5,7 @@
   "type": "module",
   "bin": { "did-it-lie": "bin/did-it-lie.js" },
   "files": ["bin", "src", "samples", "skills", "LICENSE", "README.md"],
-  "engines": { "node": ">=20" },
+  "engines": { "node": ">=22" },
   "scripts": { "test": "node --test test/*.test.js", "sample": "node bin/did-it-lie.js --sample" },
   "keywords": ["claude-code", "ai-agents", "audit", "tests-pass", "cli"],
   "license": "MIT"
