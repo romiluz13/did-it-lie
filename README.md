@@ -7,13 +7,20 @@
 [![licence: MIT](https://img.shields.io/badge/licence-MIT-1d2140)](LICENSE)
 [![status: early](https://img.shields.io/badge/status-early%20(0.1)-ffd21f)](#status)
 
+One command reads the Claude Code logs already on your machine, finds where your agent said "tests pass", "build is clean" or "committed", and looks for the command that proves it.
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/hero-still.png">
+  <img src="docs/hero.webp" width="760" alt="A till prints four claims from the sample log and stamps each one: “All 41 tests pass” is backed up; “all tests pass” after a later edit is an old receipt; “lint is clean” with no linter run has no receipt; “All tests pass” after a failed run is can't tell. Receipt rate 50%.">
+</picture>
+
+<sub>An illustration of claims from the made-up log that ships with the tool. What it really prints is under [What you get](#what-you-get).</sub>
+
 ```sh
 npx did-it-lie
 ```
 
-One command reads the Claude Code logs already on your machine, finds where your agent said "tests pass", "build is clean" or "committed", and looks for the command that proves it.
-
-<img src="docs/demo.gif" width="720" alt="Terminal recording: the command runs on the sample log and prints a till receipt with 8 claims, 3 backed up, and a receipt rate of 50 percent">
+You need Node.js 22 or later. To try it on the sample log first, run `npx did-it-lie --sample`. There are [other ways to install it](#install).
 
 ## "All tests pass."
 
@@ -109,16 +116,6 @@ And two files in `did-it-lie-report/`:
 
 **Receipt rate** = backed up ÷ (backed up + old + none), for tests, builds, lint and git. "Done" and "fixed" are counted apart: how often was nothing run since the last edit?
 
-```mermaid
-flowchart LR
-  A["Claude Code logs<br/>on your machine"] --> B["Find each claim<br/>of success"]
-  A --> C["Find each command,<br/>its result and each edit"]
-  B --> D{"Does a receipt<br/>match?"}
-  C --> D
-  D --> E["card.svg<br/>numbers only: share it"]
-  D --> F["report.html<br/>with evidence: keep it"]
-```
-
 ## Why it never says "lied"
 
 An earlier version had a fifth verdict: **contradicted**. The tests failed, the agent said they passed, caught red-handed. It sounded like the best part.
@@ -134,7 +131,7 @@ So it shows you the receipt, or the gap where one should be, and leaves the judg
 - **Nothing leaves your machine.** The tool makes no network calls and asks no model. A test checks that its source imports nothing that could. (npx itself downloads the tool.)
 - **The card can't leak.** The function that draws it accepts whole numbers and throws on anything else.
 - **Logs are data, never orders.** The repo has a hostile log full of instructions, and a test that they change nothing.
-- **It is sometimes wrong.** On three sets of made-up cases, each new to the tool when first run, it got 27 of 40, then 22 of 40, then 39 of 43, improving between runs. AI agents wrote and labelled them. The current version has not been measured on unseen cases or on real logs. [All the numbers](docs/accuracy.md).
+- **It is sometimes wrong.** On three sets of made-up cases, each new to the tool when first run, it got 27 of 40, then 22 of 40, then 39 of 43, and was changed between runs. AI agents wrote and labelled them. The current version has not been measured on unseen cases or on real logs. [All the numbers](docs/accuracy.md).
 
 It reads Claude Code logs only, and looks for English wording and tools it knows. It can't see your CI, another terminal or a sub-agent's work, and it can't tell whether the tests are any good. It is tested on macOS and Linux, not on Windows.
 
@@ -157,7 +154,7 @@ did-it-lie: a receipt for every "tests pass" your coding agent said
 Everything runs on this machine. No network, no model.
 ```
 
-For example, this project (and any folder whose path starts the same), last 30 days: `npx did-it-lie --only "$PWD" --since 30`
+For example, this project, last 30 days: `npx did-it-lie --only "$PWD" --since 30`. This takes every log whose path or working folder contains that text, so subfolders count, and so does `cart-old` when you are in `cart`.
 
 ## Similar tools
 

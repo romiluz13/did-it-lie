@@ -34,3 +34,13 @@ npm test
 - When unsure, the verdict is "can't tell". No verdict may accuse.
 - Do not edit the labels in `test/labelled/` to make a score pass.
 - The README quotes the tool's output, and a test compares them.
+
+## The picture at the top of the README
+
+`docs/hero.py` draws it, taking the verdicts and the rate from a run on the sample log. It stops if the verdicts it shows change. With Blender, `img2webp` and Node installed:
+
+```sh
+blender -b --python-exit-code 1 -P docs/hero.py
+```
+
+It rewrites `docs/hero.webp` and `docs/hero-still.png`. It takes a few minutes. The lettering is Menlo, so render it on macOS.
