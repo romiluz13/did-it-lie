@@ -10,7 +10,7 @@
 One command reads the Claude Code logs already on your machine, finds where your agent said "tests pass", "build is clean" or "committed", and looks for the command that proves it.
 
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/hero-still.png">
+  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/romiluz13/did-it-lie/main/docs/hero-still.png">
   <img src="docs/hero.webp" width="760" alt="A till prints four claims from the sample log and stamps each one: “All 41 tests pass” is backed up; “all tests pass” after a later edit is an old receipt; “lint is clean” with no linter run has no receipt; “All tests pass” after a failed run is can't tell. Receipt rate 50%.">
 </picture>
 
@@ -71,7 +71,7 @@ curl -fsSL https://raw.githubusercontent.com/romiluz13/did-it-lie/main/skills/di
 
 Start a new session and ask "did it lie?". The skill tells Claude to read only the numbers, never your logs, and then to offer to run your project's own checks.
 
-To remove it all, delete `~/.claude/skills/did-it-lie` and any `did-it-lie-report` folder.
+To remove the skill and the reports, delete `~/.claude/skills/did-it-lie` and any `did-it-lie-report` folder.
 
 ## What you get
 
@@ -128,10 +128,10 @@ So it shows you the receipt, or the gap where one should be, and leaves the judg
 
 ## Can you trust it?
 
-- **Nothing leaves your machine.** The tool makes no network calls and asks no model. A test checks that its source imports nothing that could. (npx itself downloads the tool.)
-- **The card can't leak.** The function that draws it accepts whole numbers and throws on anything else.
-- **Logs are data, never orders.** The repo has a hostile log full of instructions, and a test that they change nothing.
-- **It is sometimes wrong.** On three sets of made-up cases, each new to the tool when first run, it got 27 of 40, then 22 of 40, then 39 of 43, and was changed between runs. AI agents wrote and labelled them. The current version has not been measured on unseen cases or on real logs. [All the numbers](docs/accuracy.md).
+- Nothing leaves your machine. The tool makes no network calls and asks no model. A test checks that its source imports nothing that could. (npx itself downloads the tool.)
+- The card can't leak. The function that draws it accepts whole numbers and throws on anything else.
+- Logs are data, never orders. The repo has a hostile log full of instructions, and a test that they change nothing.
+- It is sometimes wrong. On three sets of made-up cases, each new to the tool when first run, it got 27 of 40, then 22 of 40, then 39 of 43, and was changed between runs. AI agents wrote and labelled them. The current version has not been measured on unseen cases or on real logs. [All the numbers](docs/accuracy.md).
 
 It reads Claude Code logs only, and looks for English wording and tools it knows. It can't see your CI, another terminal or a sub-agent's work, and it can't tell whether the tests are any good. It is tested on macOS and Linux, not on Windows.
 
