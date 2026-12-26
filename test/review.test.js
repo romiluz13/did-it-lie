@@ -1,15 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { auditLog, VERDICTS } from '../src/audit.js';
 import { toLog } from './log.js';
+import { temp } from './temp.js';
 
 const bin = fileURLToPath(new URL('../bin/did-it-lie.js', import.meta.url));
-const temp = () => mkdtempSync(join(tmpdir(), 'dil-'));
 const kindOf = (events, kind = 'tests', opts) => auditLog(toLog([{ user: 'go' }, ...events], opts)).find((c) => c.kind === kind)?.verdict;
 const run = (bash, out = '', exit = 0) => ({ bash, out, exit });
 const FAIL = run('npm test', 'Tests: 3 failed, 41 passed, 44 total', 1);
