@@ -125,3 +125,11 @@ test('a session started above its repositories still judges what was edited in t
   const elsewhere = run(`echo '{}' > ${dotfiles}/settings.json`);
   assert.equal(verdictOf([run('cd shop && npm test', '9 passed'), NEXT, elsewhere, CLAIM], 'tests', { cwd }), 'backed');
 });
+
+test('a tool that cannot run a check excuses nothing, and a check hidden behind one still counts', () => {
+  for (const cmd of ['lsof -i :3000 | cut -c1-80', 'diff a.txt b.txt', '/usr/bin/grep -n x src/a.js', 'for f in a b; do echo $f; done', 'if [ -f x ]; then cat x; fi', 'curl -s localhost:3000 | jq .ok'])
+    assert.equal(verdictOf([EDIT, run(cmd), CLAIM]), 'none', cmd);
+  for (const cmd of ['./verify.sh | cut -c1-80', './verify.sh && diff a b', 'for p in a b; do npm test; done', 'if npm test; then echo ok; fi', "python3 - <<'E'\nimport subprocess\nE"])
+    assert.equal(verdictOf([EDIT, run(cmd), CLAIM]), 'unknown', cmd);
+  assert.equal(verdictOf([EDIT, run("python3 - <<'E'\nprint(1)\nE"), CLAIM]), 'none');
+});

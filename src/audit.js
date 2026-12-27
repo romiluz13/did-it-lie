@@ -174,7 +174,9 @@ function judgeRun(claim, kind, { events, at, cwds }) {
 
 function disagree(before, kind, dir, mine, cwds) {
   if (kind === 'commit' || kind === 'push') return false;
-  const since = before.slice(before.findLastIndex((e) => touched(e, dir, cwds) === 'code') + 1);
+  // Any file written by the shell, wherever it is, may be why the next run came out differently.
+  const wrote = (e) => (e.type === 'bash' ? e.changes === 'code' && !e.isError : touched(e, dir, cwds) === 'code');
+  const since = before.slice(before.findLastIndex(wrote) + 1);
   const latest = new Map();
   let calm = true;
   for (const e of since) {

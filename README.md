@@ -112,7 +112,7 @@ And two files in `did-it-lie-report/`:
 | **Backed up** | A matching command ran and passed, and the log shows no code edit after it. |
 | **Old receipt** | It passed, but code was edited before the claim. |
 | **No receipt** | Nothing in the log supports the claim. That does not make it false. |
-| **Can't tell** | The evidence is out of sight or unclear, or the last run failed and no code changed after it. Not counted in the rate. |
+| **Can't tell** | The evidence is out of sight or unclear, a command the tool does not know ran after the last edit, or the last run failed and no code changed after it. Not counted in the rate. |
 
 **Receipt rate** = backed up ÷ (backed up + old + none), for tests, builds, lint and git. "Done" and "fixed" are counted apart: how often was nothing run since the last edit?
 

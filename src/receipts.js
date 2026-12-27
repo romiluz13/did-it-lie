@@ -7,6 +7,9 @@ const IN_DOCKER = /^docker(?:-compose| compose)(?: (?:-f|--file|-p|--project-nam
 const AGGREGATE = /^(?:make\b.*\scheck(?![-:\w])|(?:\.\/)?gradlew?\b.*\bcheck(?![-:\w])|(?:(?:npm|pnpm|bun) run|yarn(?: run)?) ci(?![-:\w]))/;
 // Builds that usually run the tests too, without saying so.
 const MAY_TEST = /^(?:(?:\.\/)?(?:gradlew?|mvnw?)\b.*\b(?:build|package|install|verify)|make(?: all)?\s*$)/;
+// Shell words and everyday tools that cannot run a project's checks.
+const INERT = /^(?:(?:for|case|break|continue|return|local|unset|trap|read|shift|declare|false|test|seq|cut|tr|diff|cmp|comm|column|nl|xxd|od|strings|jq|yq|curl|wget|ping|ps|lsof|pgrep|pkill|kill|uptime|sysctl|uname|whoami|hostname|id|printenv|basename|dirname|realpath|readlink|shasum|sha256sum|md5|md5sum|open|ln|tar|zip|unzip|gzip|man|type|mktemp|rmdir|chown|ffmpeg|ffprobe)(?![-\w.\/])|\[|:(?!\S)|(?:python3?|node) (?!.*\.(?:py|[cm]?[jt]s)\b)(?:-c\b|-e\b|-(?!\S)))/;
+const KEYWORDS = /^(?:(?:do|then|else|elif|if|while|until|!|\{)(?:\s+|$))+/;
 // A variable or a shell keyword runs nothing.
 const NOTHING = /^(?:[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|[^\s$`]*)|(?:set|exit|pushd|popd|done|fi|esac|wait)(?:\s.*)?)$/;
 const KIND = {
@@ -231,10 +234,20 @@ export function changesOf(event) {
   return risky(event, segments) ? 'maybe' : 'other';
 }
 
+// True for a step that is neither a command this tool knows nor one that could not have been the check.
+function unnamed(step) {
+  const bare = step.replace(KEYWORDS, '').replace(/^(?:\/usr(?:\/local)?|\/opt\/homebrew)?\/s?bin\//, '');
+  if (!bare || NOT_REALLY.test(bare) || LOOKING.test(bare) || NOTHING.test(bare) || INERT.test(bare)) return false;
+  // Inside a loop or a condition, even a known runner gives no receipt.
+  return bare !== step || !Object.values(KIND).some((re) => re.test(step)) && !AGGREGATE.test(step);
+}
+
 // True when a command this tool cannot name may have been the check.
 export function mightHaveRun(event, kind) {
-  const { run, tests, build } = event.receipts;
-  if (run) return true;
+  const { tests, build } = event.receipts;
+  // Code passed to an interpreter in place counts only when it could start another program.
+  const starts = /\btests?\b|subprocess|os\.system|child_process|execSync|spawn/.test(event.command);
+  if (split(event.command).segments.some((s) => unnamed(s) || (starts && /^(?:python3?|node) -/.test(s)))) return true;
   if (kind === 'tests') return Boolean(build) && MAY_TEST.test(build.command);
   return (kind === 'build' || kind === 'lint') && Boolean(tests) && AGGREGATE.test(tests.command);
 }
