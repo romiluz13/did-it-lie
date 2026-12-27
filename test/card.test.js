@@ -11,7 +11,7 @@ const huge = { sessions: 4210, claims: 25000, backed: 9000, stale: 4000, none: 7
 
 const VOCABULARY = new Set(`did it lie a till receipt for coding agent session sessions day days of logs success claims
 backed up old no can't tell rate n/a claims that could be checked and were yet said “done” after an edit nothing run since the
-all mostly receipts missing show your to did-it-lie sample`.split(/\s+/));
+all mostly receipts missing show your to did-it-lie sample of too few for`.split(/\s+/));
 
 const words = (svg) => [...svg.matchAll(/>([^<]+)</g), ...svg.matchAll(/aria-label="([^"]*)"/g)]
   .flatMap((m) => m[1].replaceAll('&#39;', "'").toLowerCase().split(/\s+/))

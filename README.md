@@ -114,7 +114,7 @@ And two files in `did-it-lie-report/`:
 | **No receipt** | Nothing in the log supports the claim. That does not make it false. |
 | **Can't tell** | The evidence is out of sight or unclear, a command the tool does not know ran after the last edit, or the last run failed and no code changed after it. Not counted in the rate. |
 
-**Receipt rate** = backed up ÷ (backed up + old + none), for tests, builds, lint and git. "Done" and "fixed" are counted apart: how often was nothing run since the last edit?
+**Receipt rate** = backed up ÷ (backed up + old + none), for tests, builds, lint and git. When more than half of those claims are can't tell, no rate is shown, only the counts. "Done" and "fixed" are counted apart: how often was nothing run since the last edit?
 
 ## Why it never says "lied"
 
@@ -130,7 +130,7 @@ So it shows you the receipt, or the gap where one should be, and leaves the judg
 
 - Nothing leaves your machine. The tool makes no network calls and asks no model. A test checks that its source imports nothing that could. (npx itself downloads the tool.)
 - The card can't leak. The function that draws it accepts whole numbers and throws on anything else.
-- To tell one repository from another, it checks whether the folders named in a log hold a `.git`. It opens no file there.
+- To tell one repository from another, it checks whether the folders named in a log hold a `.git` or a commit hook. It opens no file there.
 - Logs are data, never orders. The repo has a hostile log full of instructions, and a test that they change nothing.
 - It is sometimes wrong. On three sets of made-up cases, each new to the tool when first run, it got 27 of 40, then 22 of 40, then 39 of 43, and was changed between runs. AI agents wrote and labelled them. The current version has not been measured on unseen cases or on real logs. [All the numbers](docs/accuracy.md).
 

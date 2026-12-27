@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { posix as path } from 'node:path';
 import { parseLog } from './log.js';
 import { findClaims, hasCaveat } from './claims.js';
@@ -57,6 +57,23 @@ function repoOf(dir) {
   if (!repos.has(dir)) repos.set(dir, existsSync(path.join(dir, '.git')) ? real(dir) : dir === path.dirname(dir) ? null : repoOf(path.dirname(dir)));
   return repos.get(dir);
 }
+const HOOKS = ['.git/hooks/pre-commit', '.git/hooks/pre-push', '.husky/pre-commit', '.husky/pre-push', 'lefthook.yml', '.lefthook.yml', '.pre-commit-config.yaml'];
+const HOOK_SPOKE = /husky|lefthook|pre-commit|pre-push|\bhooks?\b|\b\d+ (?:tests? )?(?:passed|passing|failed|failing)\b|^\s*Tests:\s+\d|^test result:|^[#ℹ] (?:pass|tests) \d|^ok\s+\S+\s+[\d.]+s|^Ran \d+ tests?\b/im;
+const OUTPUT_HIDDEN = /\bgit\b[^;&|\n]*\b(?:commit|push)\b[^;&|\n]*(?:\|(?!\|)|>)/;
+
+// Whether a commit or a push may have run the checks through a git hook.
+function hookMayHaveRun(e) {
+  return [e.receipts.commit, e.receipts.push].some((r) => {
+    if (!r || /\s--no-verify\b|\bcommit\b.*\s-[a-z]*n[a-z]*\b/.test(r.command.replace(/"[^"]*"|'[^']*'/g, ''))) return false;
+    if (HOOK_SPOKE.test(e.output)) return true;
+    const repo = r.dir === null ? null : repoOf(r.dir);
+    // A worktree keeps its hooks with the main checkout, which is not looked up.
+    if (repo) return statSync(path.join(repo, '.git'), { throwIfNoEntry: false })?.isFile() || HOOKS.some((h) => existsSync(path.join(repo, h)));
+    return OUTPUT_HIDDEN.test(e.command.replace(/"(?:\\.|[^"\\])*"|'[^']*'/g, '').replace(/\d?>&\d/g, ''));
+  });
+}
+// Ways a check can run without being the command that was called.
+const ranUnseen = (e, kind) => e.type === 'bash' && (mightHaveRun(e, kind) || (CHECKS.includes(kind) && hookMayHaveRun(e)));
 const projectOf = (dir, cwds) => repoOf(dir) ?? rootOf(real(dir), cwds.map(real));
 
 // Where a file stands to a run: inside what it covers, maybe, or in another project.
@@ -130,15 +147,14 @@ function judgeRun(claim, kind, { events, at, cwds }) {
   const written = lastWritten(before, cwds);
   const ran = (e) => e.type === 'bash' && e.receipts[kind];
   const mine = (e) => ran(e) && speaksFor(e.receipts[kind], written, cwds);
-  const turn = before.findLastIndex((e) => e.type === 'human') + 1;
-  const elsewhere = before.slice(turn).some((e) => ran(e) && !mine(e));
   const named = claim.tool ? before.findLastIndex((e) => mine(e) && e.receipts[kind].command.includes(claim.tool)) : -1;
   const last = named >= 0 ? named : before.findLastIndex(mine);
   // A command the tool cannot name, run since the last edit, may have been the check.
-  const unnamed = () => before.slice(written?.at ?? 0).some((e) => e.type === 'bash' && mightHaveRun(e, kind));
+  const unnamed = () => before.slice(written?.at ?? 0).some((e) => ranUnseen(e, kind));
   // Why a claim that seems to lack a receipt may have one after all.
   const excuse = (run) => {
-    if (elsewhere) return say('unknown', 'A matching command ran in another repository, and is not counted here.', run);
+    // A run elsewhere is never the receipt, but it may be a worktree or a copy of this work.
+    if (before.slice(last + 1).some((e) => ran(e) && !mine(e))) return say('unknown', 'A matching command ran in another folder, and is not counted here.', run);
     if (unnamed()) return say('unknown', 'A command this tool does not know ran after the last edit. It may have been the check.', run);
     return null;
   };
@@ -210,6 +226,7 @@ function judgeFinish({ events, at, cwds }) {
   const last = checks.find((r) => r?.result === 'fail') ?? runs.at(-1);
   if (last?.result === 'pass') return say('backed', 'Something was run after the last code edit, and it succeeded.', last);
   if (!last && all.length) return say('unknown', 'What ran after the last edit ran in another repository, and is not counted here.');
+  if (!last && after.some((e) => ranUnseen(e, 'tests'))) return say('unknown', 'A command this tool does not know ran after the last edit. It may have been the check.');
   if (after.some(outOfSight) || last?.result === 'unknown') return say('unknown', 'Something ran after the last edit, but its result cannot be read for sure.', last);
   if (last) {
     return hasCaveat(events[at].text)

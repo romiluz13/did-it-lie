@@ -10,6 +10,18 @@ const MAY_TEST = /^(?:(?:\.\/)?(?:gradlew?|mvnw?)\b.*\b(?:build|package|install|
 // Shell words and everyday tools that cannot run a project's checks.
 const INERT = /^(?:(?:for|case|break|continue|return|local|unset|trap|read|shift|declare|false|test|seq|cut|tr|diff|cmp|comm|column|nl|xxd|od|strings|jq|yq|curl|wget|ping|ps|lsof|pgrep|pkill|kill|uptime|sysctl|uname|whoami|hostname|id|printenv|basename|dirname|realpath|readlink|shasum|sha256sum|md5|md5sum|open|ln|tar|zip|unzip|gzip|man|type|mktemp|rmdir|chown|ffmpeg|ffprobe)(?![-\w.\/])|\[|:(?!\S)|(?:python3?|node) (?!.*\.(?:py|[cm]?[jt]s)\b)(?:-c\b|-e\b|-(?!\S)))/;
 const KEYWORDS = /^(?:(?:do|then|else|elif|if|while|until|!|\{)(?:\s+|$))+/;
+// Commands that only look. Anything not clearly one of these may have run a check or changed the code.
+const READS = /^(?:gh (?:(?:pr|issue|repo|release) (?:view|list|diff|status)|auth status)|docker(?:-compose| compose)?(?: (?:-f|--file|-p|--project-name)(?: |=)\S+)* (?:ps|images|logs|inspect|stats|top|port|version|info|config)|kubectl (?:get|describe|logs)|(?:npm|pnpm|yarn) (?:ls|list|view|outdated|why|info)|pip3? (?:list|show|freeze))(?![-\w])/;
+const SQL = /\s(?:-[A-Za-z]*[ce]|--command|--execute)(?:\s+|=)("[^"]*"|'[^']*'|\S+)/g;
+const WRITES_SQL = /\b(?:insert|update|delete|drop|alter|create|truncate|grant|revoke|copy|into|call|vacuum|analyze|nextval|setval)\b|\bpg_\w+\s*\(/i;
+function readsOnly(step) {
+  if (READS.test(step)) return true;
+  if (!/^(?:psql|mysql)\b/.test(step) || step.length >= 2_000 || /\s(?:-f|--file)\b/.test(step) || WRITES_SQL.test(step)) return false;
+  const asked = [...step.matchAll(SQL)].map((m) => unquote(m[1]).trim());
+  return asked.length > 0 && asked.every((q) => /^(?:select|show|\\d)/i.test(q));
+}
+// Flags that stop a build tool from running what it was asked to.
+const DRY = /^make\b.*\s(?:-[A-Za-z]*[nq][A-Za-z]*|--dry-run|--just-print|--recon|--question)(?:\s|$)|^(?:\.\/)?gradlew?\b.*\s(?:(?:-x|--exclude-task)\s+\S*test|-m(?:\s|$)|--dry-run)/i;
 // A variable or a shell keyword runs nothing.
 const NOTHING = /^(?:[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|[^\s$`]*)|(?:set|exit|pushd|popd|done|fi|esac|wait)(?:\s.*)?)$/;
 const KIND = {
@@ -63,6 +75,7 @@ function split(command, cwd = '/') {
   const vars = new Map();
   const home = homeOf(cwd);
   const outer = [];
+  const pushed = [];
   let dir = cwd || '/';
   parts.forEach((part, i) => {
     if (i % 2) { if (segments.length) joins.push(part || ';'); return; }
@@ -73,6 +86,8 @@ function split(command, cwd = '/') {
     for (let d = 0; d < depth; d++) outer.push(dir);
     const step = p.replace(/^(?:(?:do|then|else)\s+|[({]\s*)+/, '').replace(/\s*\)+$/, '');
     const move = /^(?:cd|pushd)(?:\s+(?:-[LP]\s+)?("[^"]*"|'[^']*'|[^\s)]+))?/.exec(step);
+    if (step.startsWith('pushd')) pushed.push(dir);
+    if (/^popd\b/.test(step)) dir = pushed.pop() ?? null;
     if (move) dir = move[1] === '-' ? null : resolvePath(dir, move[1] ?? '~', vars, home);
     const set = /^(?:export\s+)?([A-Za-z_]\w*)=("[^"]*"|'[^']*'|[^\s$`(]*)$/.exec(step);
     if (set) vars.set(set[1], unquote(set[2]));
@@ -82,12 +97,13 @@ function split(command, cwd = '/') {
     if (s) { segments.push(s.slice(0, 2_000)); dirs.push(dir); } else joins.pop();
     for (let d = 0; d > depth && outer.length; d--) dir = outer.pop();
   });
+  const every = [...segments];
   while (segments.length > 1 && (/^(?:cd|export|source|set)\b/.test(segments[0]) || /^[A-Za-z_]\w*=[^\s$`]*$/.test(segments[0])) && /^(?:&&|;)$/.test(joins[0])) {
     segments.shift();
     dirs.shift();
     joins.shift();
   }
-  return { segments, dirs, writes, vars, home, joins: joins.slice(0, Math.max(0, segments.length - 1)) };
+  return { segments, every, dirs, writes, vars, home, joins: joins.slice(0, Math.max(0, segments.length - 1)) };
 }
 
 // The folder a step was pointed at by a flag, and the file or folder of tests it named.
@@ -170,6 +186,8 @@ function readOutput(kind, out, only) {
     if (r.zeroShown || (r.passed && !r.alone)) seen.safe = true;
   }
   seen.line = (used.find((r) => r.failed) ?? used[0])?.line ?? '';
+  // Proof that tests themselves ran, for commands that also do other things.
+  seen.tested = (seen.passed > 0 && (counted.length > 0 || lines.some((l) => /^Ran \d+ tests?\b|^ok\s+\S+\s+(?:[\d.]+s|\(cached\))/.test(l)))) || lines.some((l) => /^> Task \S*:test\s*$/.test(l));
   if (!used.length && lines.some((l) => /\[no test files\]|\bno tests? (?:found|ran|to run|collected)|collected 0 items/i.test(l))) seen.nothingRan = true;
   return seen;
 }
@@ -190,17 +208,18 @@ export function receiptsOf(event) {
   const chained = joins.every((j) => j === '&&');
   const filtered = joins.some((j, i) => j === '|' && FILTERS.test(segments[i + 1] ?? ''));
   segments.forEach((s, i) => {
-    const mine = NOT_REALLY.test(s.replace(/'[^']*'|"[^"]*"/g, '')) ? [] : matched[i].length ? matched[i] : LOOKING.test(s) || NOTHING.test(s) ? [] : ['run'];
+    const mine = !DRY.test(s) && NOT_REALLY.test(s.replace(/'[^']*'|"[^"]*"/g, '')) ? [] : matched[i].length ? matched[i] : LOOKING.test(s) || NOTHING.test(s) ? [] : ['run'];
     for (const kind of mine) {
       const seen = readOutput(kind, event.output.length > 40_000 ? `${event.output.slice(0, 8_000)}\n${event.output.slice(-30_000)}` : event.output, only);
       const several = matched.filter((m) => m.includes(kind)).length > 1;
       let result = 'unknown';
-      if (!ran || seen.nothingRan) result = 'unknown';
+      if (!ran || seen.nothingRan || DRY.test(s)) result = 'unknown';
       else if (seen.failed) result = seen.mixed || (kind === 'tests' && seen.clean) || (several && seen.clean) || (exit === 0 && chained) ? 'unknown' : 'fail';
       else if (seen.mixed || (several && kind === 'commit' && HOOK.test(event.output))) result = 'unknown';
       else if (!chained && kind === 'tests' && MANY_PACKAGES.test(s)) result = 'unknown';
       else if (exit === 0 && chained) result = 'pass';
       else if (seen.passed && (!filtered || seen.safe) && !(alone && exit)) result = 'pass';
+      if (result === 'pass' && kind === 'tests' && AGGREGATE.test(s) && !seen.tested) result = 'unknown';
       kinds[kind] = {
         result, changedAfter: segments.length > 1 && changedAfter(event, s), subset: kind === 'tests' && isSubset(s), command: s, line: seen.line,
         warned: kind === 'lint' && /\b[1-9]\d* warnings?\b/.test(event.output), ...aim(s, dirs[i], vars, home),
@@ -213,7 +232,7 @@ export function receiptsOf(event) {
 const READ_ONLY = /^(?:ls|cat|head|tail|grep|egrep|rg|find|fd|pwd|echo|printf|cd|wc|which|sort|uniq|cut|tree|stat|file|du|df|date|sleep|true|awk|sed|git\b(?: -C \S+)* (?:status|diff|log|show|branch|rev-parse|blame|ls-files|commit|push|add))(?:\s|$)/;
 // True when a shell call may change code in ways other than writing a file it names.
 const risky = (event, segments) =>
-  segments.some((s) => /^git\b.*\b(?:checkout|stash|pull|merge|reset|rebase|restore|cherry-pick|apply|switch|revert)\b|^(?:patch|codemod)\b|^(?:rm|cp|mv|tee|rsync|ln)\b.*\.(?:[cm]?[jt]sx?|py|rb|go|rs|java|kt|swift|c|cc|cpp|h|cs|php|vue|svelte|css|html|sql|sh|toml|ya?ml|json)\b|\s--?(?:fix|write)\b|\b(?:codegen|generate|gen|migrate|fix|format)\b|^(?:npm|pnpm|yarn|bun) (?:i|install|add|update|upgrade) [^-\s]/.test(s)) || /open\([^)]*['"][wa]\+?['"]|writeFile|write_text/.test(event.command);
+  segments.filter((s) => !readsOnly(s)).some((s) => /^git\b.*\b(?:checkout|stash|pull|merge|reset|rebase|restore|cherry-pick|apply|switch|revert)\b|^(?:patch|codemod)\b|^(?:rm|cp|mv|tee|rsync|ln)\b.*\.(?:[cm]?[jt]sx?|py|rb|go|rs|java|kt|swift|c|cc|cpp|h|cs|php|vue|svelte|css|html|sql|sh|toml|ya?ml|json)\b|\s--?(?:fix|write)\b|\b(?:codegen|generate|gen|migrate|fix|format)\b|^(?:npm|pnpm|yarn|bun) (?:i|install|add|update|upgrade) [^-\s]/.test(s)) || /open\([^)]*['"][wa]\+?['"]|writeFile|write_text/.test(event.command);
 
 // The code files a shell call writes to by name, and what else it may have changed. A null file could not be placed.
 export function writesOf(event) {
@@ -234,12 +253,25 @@ export function changesOf(event) {
   return risky(event, segments) ? 'maybe' : 'other';
 }
 
+const CHECKS_SOMETHING = (s) => AGGREGATE.test(s) || [KIND.tests, KIND.build, KIND.lint].some((re) => re.test(s));
+// Sourcing a script runs it. Activating an environment or loading settings is not a run.
+const SOURCED = /^(?:source|\.)\s+(?!\S*(?:activate|\.env\b|env\.sh|\.(?:bash|zsh)rc|\.profile|nvm\.sh))\S/;
+
 // True for a step that is neither a command this tool knows nor one that could not have been the check.
 function unnamed(step) {
   const bare = step.replace(KEYWORDS, '').replace(/^(?:\/usr(?:\/local)?|\/opt\/homebrew)?\/s?bin\//, '');
-  if (!bare || NOT_REALLY.test(bare) || LOOKING.test(bare) || NOTHING.test(bare) || INERT.test(bare)) return false;
+  if (SOURCED.test(bare)) return true;
+  if (!bare || NOT_REALLY.test(bare) || LOOKING.test(bare) || NOTHING.test(bare) || INERT.test(bare) || readsOnly(bare)) return false;
   // Inside a loop or a condition, even a known runner gives no receipt.
   return bare !== step || !Object.values(KIND).some((re) => re.test(step)) && !AGGREGATE.test(step);
+}
+
+// The commands run inside $( ) or backticks, whose output the shell keeps to itself.
+function substituted(command) {
+  const bare = command.slice(0, 20_000)
+    .replace(/<<-?\s*['"]?(\w+)['"]?([^\n]*)\n[\s\S]*?\n\s*\1\b/g, ' $2 ')
+    .replace(/"(?:\\.|[^"\\])*"|'[^']*'/g, (q) => (q[0] === "'" ? ' ' : q));
+  return [...bare.matchAll(/(?<!\\)\$\((?!\()((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)|(?<!\\)`((?:\\.|[^`\\])*)`/g)].map((m) => m[1] ?? m[2]);
 }
 
 // True when a command this tool cannot name may have been the check.
@@ -247,7 +279,8 @@ export function mightHaveRun(event, kind) {
   const { tests, build } = event.receipts;
   // Code passed to an interpreter in place counts only when it could start another program.
   const starts = /\btests?\b|subprocess|os\.system|child_process|execSync|spawn/.test(event.command);
-  if (split(event.command).segments.some((s) => unnamed(s) || (starts && /^(?:python3?|node) -/.test(s)))) return true;
+  if (split(event.command).every.some((s) => unnamed(s) || (starts && /^(?:python3?|node) -/.test(s)))) return true;
+  if (substituted(event.command).some((inner) => split(inner).every.some((s) => unnamed(s) || CHECKS_SOMETHING(s)))) return true;
   if (kind === 'tests') return Boolean(build) && MAY_TEST.test(build.command);
   return (kind === 'build' || kind === 'lint') && Boolean(tests) && AGGREGATE.test(tests.command);
 }

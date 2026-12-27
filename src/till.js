@@ -3,6 +3,9 @@ const mid = (s) => ' '.repeat(Math.max(0, Math.floor((WIDTH - s.length) / 2))) +
 const row = (label, value) => `${label} ${'.'.repeat(Math.max(2, WIDTH - label.length - String(value).length - 2))} ${value}`;
 const nf = (n) => n.toLocaleString('en-US');
 
+// A rate over a minority of the claims would mislead, so the counts stand in for it.
+export const mostlyUnrated = (c) => c.unknown * 2 > c.claims;
+
 // The terminal receipt. Takes counts only, so no log text can reach the screen.
 export function till(c) {
   const rule = '-'.repeat(WIDTH);
@@ -19,7 +22,7 @@ export function till(c) {
     row('No receipt', nf(c.none)),
     row("Can't tell (not rated)", nf(c.unknown)),
     rule,
-    row('RECEIPT RATE', c.rate < 0 ? 'n/a' : `${c.rate}%`),
+    mostlyUnrated(c) ? row('Claims that could be rated', `${nf(c.claims - c.unknown)} of ${nf(c.claims)}`) : row('RECEIPT RATE', c.rate < 0 ? 'n/a' : `${c.rate}%`),
     rule,
     row('"Done" or "fixed" after an edit', nf(c.finishes)),
     row('  nothing run since that edit', nf(c.uncheckedFinishes)),
