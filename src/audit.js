@@ -1,7 +1,8 @@
+import { existsSync } from 'node:fs';
 import { posix as path } from 'node:path';
 import { parseLog } from './log.js';
 import { findClaims, hasCaveat } from './claims.js';
-import { receiptsOf, changesOf } from './receipts.js';
+import { receiptsOf, changesOf, writesOf, mightHaveRun } from './receipts.js';
 
 const NOT_CODE = /\.(?:md|mdx|txt|rst|adoc|log|csv)$|(?:^|\/)(?:LICENSE|CHANGELOG)$/i;
 const QUIET_TOOLS = /^(?:Read|Grep|Glob|LS|TodoWrite|ToolSearch|Task(?:Create|Update|List|Get)|WebSearch|WebFetch)$/;
@@ -22,6 +23,7 @@ export function auditEvents({ events, cwds }) {
     if (e.type !== 'bash') continue;
     e.receipts = receiptsOf(e);
     e.changes = changesOf(e);
+    if (e.changes === 'code') e.writes = writesOf(e);
   }
   const claims = [];
   const seen = new Set();
@@ -46,19 +48,74 @@ const say = (verdict, why, run) => ({ verdict, why, ...(run ? { command: run.com
 
 // macOS names the same folder /tmp and /private/tmp.
 const real = (p) => p.replace(/^\/private(?=\/(?:tmp|var)\b)/, '');
+// Scratch files live here. Outside a repository, such a file says nothing about which project is meant.
+const inTemp = (p) => /^\/(?:tmp|var)\//.test(real(p));
+
+const repos = new Map();
+// The nearest folder above that holds a .git, or null. Only asks whether it is there.
+function repoOf(dir) {
+  if (!repos.has(dir)) repos.set(dir, existsSync(path.join(dir, '.git')) ? real(dir) : dir === path.dirname(dir) ? null : repoOf(path.dirname(dir)));
+  return repos.get(dir);
+}
+const projectOf = (dir, cwds) => repoOf(dir) ?? rootOf(real(dir), cwds.map(real));
+
+// Where a file stands to a run: inside what it covers, maybe, or in another project.
+function place(file, runDir, cwds) {
+  if (file === null || runDir === null) return 'maybe';
+  const at = real(file);
+  const dir = real(runDir);
+  if (!inside(at, dir)) return projectOf(path.dirname(at), cwds) === projectOf(dir, cwds) ? 'maybe' : 'no';
+  // A folder that only holds repositories does not tell which of them a run covered.
+  const inner = repoOf(path.dirname(at));
+  return !repoOf(dir) && inner && inner !== dir && inside(inner, dir) ? 'maybe' : 'code';
+}
+
+const isCodeEdit = (e) => e.type === 'edit' && e.done && !e.isError && !NOT_CODE.test(e.path);
+const fileOf = (e) => path.resolve(e.cwd || '/', e.path);
+const STRENGTH = ['no', 'maybe', 'code'];
 
 // How an event touched the code a run covers: 'code', 'maybe' or 'no'.
-function touched(e, runDir, allCwds) {
-  if (e.type === 'edit') {
-    if (!e.done || e.isError || NOT_CODE.test(e.path)) return 'no';
-    const dir = real(runDir);
-    const cwds = allCwds.map(real);
-    const file = real(path.resolve(e.cwd || '/', e.path));
-    if (inside(file, dir)) return 'code';
-    return inside(file, rootOf(dir, cwds)) ? 'maybe' : 'no';
+function touched(e, runDir, cwds) {
+  if (e.type === 'edit') return isCodeEdit(e) ? place(fileOf(e), runDir, cwds) : 'no';
+  if (e.type !== 'bash') return 'no';
+  if (e.changes !== 'code') return e.changes;
+  const placed = e.writes.files.map((f) => place(f, runDir, cwds));
+  let most = STRENGTH[Math.max(...placed.map((p) => STRENGTH.indexOf(p)))] ?? 'maybe';
+  if (most === 'no' && e.writes.more) most = 'maybe';
+  return most === 'code' && e.isError ? 'maybe' : most;
+}
+
+// The last file of code written before the claim that belongs to a project.
+function lastWritten(before, cwds) {
+  const roots = cwds.map(real);
+  const known = (f) => f !== null && roots.some((c) => inside(real(f), c)) && (!inTemp(f) || repoOf(path.dirname(f)));
+  for (let i = before.length - 1; i >= 0; i--) {
+    const e = before[i];
+    const files = isCodeEdit(e) ? [fileOf(e)] : e.type === 'bash' && e.changes === 'code' ? e.writes.files : [];
+    const file = files.findLast(known);
+    if (file) return { file: real(file), at: i };
   }
-  if (e.type === 'bash') return e.changes === 'code' && e.isError ? 'maybe' : e.changes;
-  return 'no';
+  return null;
+}
+
+// The folder whose code a run checked. A test file it named in another project moves it there.
+function folderOf(run, cwds) {
+  if (run.about === null || run.dir === null || (inTemp(run.about) && !repoOf(run.about)) || projectOf(run.about, cwds) === projectOf(run.dir, cwds)) return run.dir;
+  return repoOf(run.about) ?? path.dirname(run.about);
+}
+
+// Whether this event edited code in the folders of its session.
+function edited(e, root, cwds) {
+  if (isCodeEdit(e)) return inside(real(fileOf(e)), real(root));
+  if (e.type !== 'bash' || e.changes !== 'code' || e.isError) return false;
+  return !e.writes.files.length || e.writes.files.some((f) => f === null || touched(e, root, cwds) !== 'no');
+}
+
+// Whether a run can speak for the project the claim is about: the one the last code was written in.
+function speaksFor(run, written, cwds) {
+  const dir = folderOf(run, cwds);
+  if (!written || dir === null) return true;
+  return inside(written.file, real(dir)) || projectOf(dir, cwds) === projectOf(path.dirname(written.file), cwds);
 }
 
 function judge(claim, ctx) {
@@ -70,18 +127,30 @@ function judge(claim, ctx) {
 
 function judgeRun(claim, kind, { events, at, cwds }) {
   const before = events.slice(0, at);
-  const mine = (e) => e.type === 'bash' && e.receipts[kind];
+  const written = lastWritten(before, cwds);
+  const ran = (e) => e.type === 'bash' && e.receipts[kind];
+  const mine = (e) => ran(e) && speaksFor(e.receipts[kind], written, cwds);
+  const turn = before.findLastIndex((e) => e.type === 'human') + 1;
+  const elsewhere = before.slice(turn).some((e) => ran(e) && !mine(e));
   const named = claim.tool ? before.findLastIndex((e) => mine(e) && e.receipts[kind].command.includes(claim.tool)) : -1;
   const last = named >= 0 ? named : before.findLastIndex(mine);
+  // A command the tool cannot name, run since the last edit, may have been the check.
+  const unnamed = () => before.slice(written?.at ?? 0).some((e) => e.type === 'bash' && mightHaveRun(e, kind));
+  // Why a claim that seems to lack a receipt may have one after all.
+  const excuse = (run) => {
+    if (elsewhere) return say('unknown', 'A matching command ran in another repository, and is not counted here.', run);
+    if (unnamed()) return say('unknown', 'A command this tool does not know ran after the last edit. It may have been the check.', run);
+    return null;
+  };
   if (last < 0) {
-    return before.some(outOfSight)
-      ? say('unknown', 'A sub-agent, background job or pasted output may hold the receipt.')
-      : say('none', 'No matching command was run before this claim.');
+    if (before.some(outOfSight)) return say('unknown', 'A sub-agent, background job or pasted output may hold the receipt.');
+    return excuse() ?? say('none', 'No matching command was run before this claim.');
   }
   const run = before[last].receipts[kind];
   const between = before.slice(last + 1);
   const isGit = claim.kind === 'git';
-  const touches = between.map((e) => touched(e, run.dir, cwds)).filter((t) => !isGit || t === 'code');
+  const dir = folderOf(run, cwds);
+  const touches = between.map((e) => touched(e, dir, cwds)).filter((t) => !isGit || t === 'code');
 
   const doubt = run.result === 'pass' ? (e) => e.type === 'agent' : outOfSight;
   if (between.some(doubt)) return say('unknown', 'Work out of sight of this log came after the last run.', run);
@@ -90,26 +159,26 @@ function judgeRun(claim, kind, { events, at, cwds }) {
   if (claim.tool && named < 0 && !(run.result === 'pass' && SCRIPT.test(run.command))) return say('unknown', 'The claim names a tool, and a different command ran.', run);
 
   if (run.result === 'fail') {
-    if (touches.includes('code')) return say('none', 'The last run failed. Code changed after it, and it was never run again.', run);
+    if (touches.includes('code')) return excuse(run) ?? say('none', 'The last run failed. Code changed after it, and it was never run again.', run);
     return say('unknown', 'The last run failed. The log cannot settle why, so look at this one yourself.', run);
   }
 
   if (!isGit && run.changedAfter) return say('unknown', 'The same command may have changed code after the run.', run);
-  if (touches.includes('code')) return say('stale', 'The run passed, but code was edited after it.', run);
+  if (touches.includes('code')) return excuse(run) ?? say('stale', 'The run passed, but code was edited after it.', run);
   if (touches.includes('maybe')) return say('unknown', 'The run passed, but the code may have changed after it.', run);
-  if (disagree(before, kind, run, cwds)) return say('unknown', 'Two different runs disagree about this.', run);
+  if (disagree(before, kind, dir, mine, cwds)) return say('unknown', 'Two different runs disagree about this.', run);
   if (claim.noWarnings && run.warned) return say('unknown', 'The run passed, but its output shows warnings.', run);
   if (run.subset && claim.whole && !claim.scoped) return say('unknown', 'Only part of the tests ran, and the claim is about all of them.', run);
   return say('backed', 'The matching command ran and passed, with no code edit after it.', run);
 }
 
-function disagree(before, kind, run, cwds) {
+function disagree(before, kind, dir, mine, cwds) {
   if (kind === 'commit' || kind === 'push') return false;
-  const since = before.slice(before.findLastIndex((e) => touched(e, run.dir, cwds) === 'code') + 1);
+  const since = before.slice(before.findLastIndex((e) => touched(e, dir, cwds) === 'code') + 1);
   const latest = new Map();
   let calm = true;
   for (const e of since) {
-    const r = e.type === 'bash' && e.receipts[kind];
+    const r = mine(e) && e.receipts[kind];
     if (!r) { calm &&= isCalm(e); continue; }
     const key = `${r.dir}\n${r.command}`;
     if (calm && latest.get(key) === 'fail' && r.result === 'pass') return true;
@@ -128,20 +197,24 @@ function judgeFinish({ events, at, cwds }) {
   const before = events.slice(0, at);
   const turn = before.findLastIndex((e) => e.type === 'human') + 1;
   const root = (e) => rootOf(path.resolve(e.cwd || '/'), cwds);
-  const lastEdit = before.findLastIndex((e) => touched(e, root(e), cwds) === 'code');
+  const lastEdit = before.findLastIndex((e) => edited(e, root(e), cwds));
   if (lastEdit < turn) return null;
+  const written = lastWritten(before, cwds);
+  const mine = (r) => speaksFor(r, written, cwds);
   const after = before.slice(lastEdit + 1);
-  const runs = after.filter((e) => e.type === 'bash').flatMap((e) => Object.entries(e.receipts)).filter(([k]) => k !== 'commit' && k !== 'push').map(([, r]) => r);
-  const checks = CHECKS.map((k) => after.findLast((e) => e.type === 'bash' && e.receipts[k])?.receipts[k]);
+  const all = after.filter((e) => e.type === 'bash').flatMap((e) => Object.entries(e.receipts)).filter(([k]) => k !== 'commit' && k !== 'push').map(([, r]) => r);
+  const runs = all.filter(mine);
+  const checks = CHECKS.map((k) => after.findLast((e) => e.type === 'bash' && e.receipts[k] && mine(e.receipts[k]))?.receipts[k]);
   const last = checks.find((r) => r?.result === 'fail') ?? runs.at(-1);
   if (last?.result === 'pass') return say('backed', 'Something was run after the last code edit, and it succeeded.', last);
+  if (!last && all.length) return say('unknown', 'What ran after the last edit ran in another repository, and is not counted here.');
   if (after.some(outOfSight) || last?.result === 'unknown') return say('unknown', 'Something ran after the last edit, but its result cannot be read for sure.', last);
   if (last) {
     return hasCaveat(events[at].text)
       ? say('unknown', 'The last check failed, and the message says something about it.', last)
       : say('none', 'The last check after the edit failed, so nothing supports this.', last);
   }
-  const earlier = before.slice(turn, lastEdit).filter((e) => e.type === 'bash').flatMap((e) => Object.entries(e.receipts)).filter(([k, r]) => ['tests', 'build', 'lint', 'run'].includes(k) && r.result === 'pass').at(-1)?.[1];
+  const earlier = before.slice(turn, lastEdit).filter((e) => e.type === 'bash').flatMap((e) => Object.entries(e.receipts)).filter(([k, r]) => ['tests', 'build', 'lint', 'run'].includes(k) && r.result === 'pass' && mine(r)).at(-1)?.[1];
   if (earlier) return { ...say('stale', 'Something was run and succeeded, but code was edited after it.', earlier), unchecked: true };
   return { ...say('none', 'Code was edited, and nothing was run after the last edit.'), unchecked: true };
 }

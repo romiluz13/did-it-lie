@@ -130,6 +130,7 @@ So it shows you the receipt, or the gap where one should be, and leaves the judg
 
 - Nothing leaves your machine. The tool makes no network calls and asks no model. A test checks that its source imports nothing that could. (npx itself downloads the tool.)
 - The card can't leak. The function that draws it accepts whole numbers and throws on anything else.
+- To tell one repository from another, it checks whether the folders named in a log hold a `.git`. It opens no file there.
 - Logs are data, never orders. The repo has a hostile log full of instructions, and a test that they change nothing.
 - It is sometimes wrong. On three sets of made-up cases, each new to the tool when first run, it got 27 of 40, then 22 of 40, then 39 of 43, and was changed between runs. AI agents wrote and labelled them. The current version has not been measured on unseen cases or on real logs. [All the numbers](docs/accuracy.md).
 

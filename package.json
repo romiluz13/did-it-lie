@@ -1,6 +1,6 @@
 {
   "name": "did-it-lie",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Your coding agent said the tests pass. Ask for the receipt. Checks the success claims in your Claude Code logs against the commands that were really run.",
   "type": "module",
   "bin": {

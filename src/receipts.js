@@ -1,6 +1,14 @@
 import { posix as path } from 'node:path';
 
 const WRAPPER = /^(?:(?:[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|\S*)|sudo|time|nice(?: -n ?\d+)?|timeout \S+|npx(?: -\S+)*|bunx|pnpm exec|pnpm dlx|yarn exec|uv run(?: -\S+)*|poetry run|pipenv run|bundle exec|env|command)\s+)+/;
+// `docker compose run` flags that take a value; -d is left out, so a detached run is never read.
+const IN_DOCKER = /^docker(?:-compose| compose)(?: (?:-f|--file|-p|--project-name|--profile|--env-file)(?: |=)\S+)* (?:run|exec)(?: (?:-e|--env|-u|--user|-w|--workdir|-v|--volume|-p|--publish|--name|--entrypoint)(?: |=)\S+| (?!-d\b|--detach\b)-\S+)*\s+/;
+// Commands that run a project's checks under one name.
+const AGGREGATE = /^(?:make\b.*\scheck(?![-:\w])|(?:\.\/)?gradlew?\b.*\bcheck(?![-:\w])|(?:(?:npm|pnpm|bun) run|yarn(?: run)?) ci(?![-:\w]))/;
+// Builds that usually run the tests too, without saying so.
+const MAY_TEST = /^(?:(?:\.\/)?(?:gradlew?|mvnw?)\b.*\b(?:build|package|install|verify)|make(?: all)?\s*$)/;
+// A variable or a shell keyword runs nothing.
+const NOTHING = /^(?:[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|[^\s$`]*)|(?:set|exit|pushd|popd|done|fi|esac|wait)(?:\s.*)?)$/;
 const KIND = {
   tests: /^(?:(?:npm|pnpm|yarn|bun)(?: -\S+(?: (?!run\b|t\b|test|e2e)[^\s-]\S*)?)*(?: run)? (?:t|test(?!\S*(?:setup|clean|prepare|install|build|types|lint|watch|seed|reset|start|stop|serve|db|data|user))\S*|e2e\S*)(?:\s|$)|(?:jest|vitest|mocha|ava|pytest|tox|nox|rspec|phpunit|ctest|bats|playwright test|cypress run)\b|python3? (?:-m (?:pytest|unittest)|manage\.py test)|(?:go|cargo|deno|swift|dotnet|mix|flutter|zig build|rails|(?:\.\/)?gradlew?|(?:\.\/)?mvnw?|make|just|task)\b.*\b(?:tests?|nextest)(?![-:\w])|node\b.*--test|(?:(?:ba|z)?sh |python3? |node |\.\/)(?:\S*\/)?(?:run[-_])?(?:all[-_])?(?:tests?|test_\w+|\w+[._]test)(?:\.\w+)?(?:\s|$))/,
   build: /^(?:(?:npm|pnpm|yarn|bun)(?: -\S+(?: (?!run\b|build|compile|type|tsc)[^\s-]\S*)?)*(?: run)? (?:build|compile|type-?check|tsc|types)\S*|(?:vue-)?tsc\b|mypy|pyright|(?:go|cargo|swift|dotnet|zig) (?:build|check|vet)|make(?:\s+(?:build|all))?\s*$|(?:vite|next|webpack|rollup|esbuild|turbo|nx)\b.*\bbuild\b|xcodebuild|(?:\.\/)?(?:gradlew?|mvnw?)\b.*\b(?:build|assemble|package|compile)|docker (?:buildx )?build|gcc|clang|javac|rustc)/,
@@ -12,28 +20,82 @@ const KIND = {
 const NOT_REALLY = /\s--(?:version|help|dry-run|no-run|collect-only|co|listTests|list|list-tests|showConfig|print-config)\b|^\S+ -[vVh]$|^git\b.* push\b.*\s-n\b/;
 const LOOKING = /^(?:ls|cat|head|tail|grep|rg|find|fd|pwd|echo|printf|cd|wc|git|which|mkdir|cp|mv|rm|touch|chmod|sed|awk|sort|uniq|tree|stat|file|du|df|date|sleep|export|source|true|npm (?:i|install|ci|ls|view)|pnpm (?:i|install|add)|yarn(?: install| add)?|pip3? install|brew)(?:\s|$)/;
 
-function split(command) {
+// The command a container was asked to run. The service name before it is skipped.
+function inDocker(segment) {
+  const asked = segment.replace(IN_DOCKER, '');
+  if (asked === segment) return segment;
+  const known = [asked, asked.replace(/^\S+\s+/, '')].map((s) => s.replace(WRAPPER, '')).find((s) => Object.values(KIND).some((re) => re.test(s)) || AGGREGATE.test(s));
+  return known ?? segment;
+}
+
+const unquote = (word) => word.replace(/["']/g, '');
+const homeOf = (cwd) => /^(?:\/(?:Users|home)\/[^/]+|\/root)(?=\/|$)/.exec(cwd)?.[0];
+
+// A path as the shell would read it, or null when the log does not say enough.
+function resolvePath(dir, word, vars, home) {
+  let to = unquote(word).replace(/\$\{?([A-Za-z_]\w*)\}?/g, (all, name) => vars.get(name) ?? (name === 'HOME' ? home : undefined) ?? all);
+  if (/^~(?=\/|$)/.test(to) && home) to = home + to.slice(1);
+  if (/[$`~]/.test(to)) return null;
+  if (path.isAbsolute(to)) return path.normalize(to);
+  return dir === null ? null : path.join(dir, to);
+}
+
+const REDIRECT = /\d?>&\d|(&>\s*|(?<![=\-])\d?>>?\s*)([^\s;&|<>()]+)/g;
+const CODE_FILE = /\.(?:[cm]?[jt]sx?|py|rb|go|rs|java|kt|swift|c|cc|cpp|h|hpp|cs|php|vue|svelte|css|scss|html|sql|sh|toml|ya?ml|json|ex|exs|scala|dart)$/i;
+const IN_PLACE = /^(?:sed|perl)\b.*\s-\w*i/;
+
+// Splits one shell call into its steps, following each change of folder, and lists the code files it writes.
+function split(command, cwd = '/') {
+  const targets = [];
   const bare = command.slice(0, 20_000)
-    .replace(/<<-?\s*['"]?(\w+)['"]?[^\n]*\n[\s\S]*?\n\s*\1\b/g, ' ')
+    .replace(/<<-?\s*['"]?(\w+)['"]?([^\n]*)\n[\s\S]*?\n\s*\1\b/g, ' $2 ')
     .replace(/\\\n/g, ' ')
-    .replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, (q) => q.replace(/[;&|\n]/g, ' '))
-    .replace(/\d?>&\d|&>\s*\S+|\d?>>?\s*\S+/g, ' ');
+    .replace(/'[^']*'|"(?:\\.|[^"\\])*"|(?<!\S)#.*/g, (q) => (q[0] === '#' ? '' : q.replace(/[;&|\n]/g, ' ')))
+    .replace(REDIRECT, (all, to, target) => (to ? ` \u0002${targets.push(target) - 1}\u0002 ` : ' '));
   const parts = bare.split(/(&&|\|\||;|\n|\||&)/).map((s) => s.trim());
   const segments = [];
+  const dirs = [];
   const joins = [];
-  parts.forEach((p, i) => {
-    if (i % 2) { if (segments.length) joins.push(p || ';'); return; }
-    const s = p.replace(/^[({]\s*/, '').replace(WRAPPER, '').replace(/^(?:\.\/)?(?:vendor\/bin|node_modules\/\.bin|\.?venv\/bin|bin)\//, '');
-    if (s) segments.push(s.slice(0, 2_000)); else joins.pop();
+  const writes = [];
+  const vars = new Map();
+  const home = homeOf(cwd);
+  const outer = [];
+  let dir = cwd || '/';
+  parts.forEach((part, i) => {
+    if (i % 2) { if (segments.length) joins.push(part || ';'); return; }
+    const written = [];
+    const p = part.replace(/\u0002(\d+)\u0002/g, (all, n) => { written.push(targets[n]); return ' '; }).trim();
+    const plain = p.replace(/'[^']*'|"[^"]*"/g, '');
+    const depth = plain.split('(').length - plain.split(')').length;
+    for (let d = 0; d < depth; d++) outer.push(dir);
+    const step = p.replace(/^(?:(?:do|then|else)\s+|[({]\s*)+/, '').replace(/\s*\)+$/, '');
+    const move = /^(?:cd|pushd)(?:\s+(?:-[LP]\s+)?("[^"]*"|'[^']*'|[^\s)]+))?/.exec(step);
+    if (move) dir = move[1] === '-' ? null : resolvePath(dir, move[1] ?? '~', vars, home);
+    const set = /^(?:export\s+)?([A-Za-z_]\w*)=("[^"]*"|'[^']*'|[^\s$`(]*)$/.exec(step);
+    if (set) vars.set(set[1], unquote(set[2]));
+    const s = inDocker(p.replace(/^[({]\s*/, '').replace(WRAPPER, '')).replace(/^(?:\.\/)?(?:vendor\/bin|node_modules\/\.bin|\.?venv\/bin|bin)\//, '');
+    const files = IN_PLACE.test(s) ? [...written, ...s.split(/\s+/).slice(1).filter((w) => !w.startsWith('-'))] : written;
+    for (const file of files) if (CODE_FILE.test(unquote(file))) writes.push(resolvePath(dir, file, vars, home));
+    if (s) { segments.push(s.slice(0, 2_000)); dirs.push(dir); } else joins.pop();
+    for (let d = 0; d > depth && outer.length; d--) dir = outer.pop();
   });
-  let dir = '.';
-  while (segments.length > 1 && /^(?:cd|export|source|set)\b/.test(segments[0]) && /^(?:&&|;)$/.test(joins[0])) {
-    const to = /^cd\s+["']?([^\s"']+)/.exec(segments[0])?.[1];
-    if (to) dir = path.resolve('/', to) === to ? to : path.join(dir, to);
+  while (segments.length > 1 && (/^(?:cd|export|source|set)\b/.test(segments[0]) || /^[A-Za-z_]\w*=[^\s$`]*$/.test(segments[0])) && /^(?:&&|;)$/.test(joins[0])) {
     segments.shift();
+    dirs.shift();
     joins.shift();
   }
-  return { segments, dir, joins: joins.slice(0, Math.max(0, segments.length - 1)) };
+  return { segments, dirs, writes, vars, home, joins: joins.slice(0, Math.max(0, segments.length - 1)) };
+}
+
+// The folder a step was pointed at by a flag, and the file or folder of tests it named.
+function aim(step, dir, vars, home) {
+  const flag = /(?:\s(--prefix|--dir|--cwd|--manifest-path)|^(?:make|pnpm|go)\b.*\s-C|^git(?: -c \S+)* -C)(?:\s+|=)("[^"]*"|'[^']*'|\S+)/.exec(step);
+  const at = flag ? resolvePath(dir, flag[1] === '--manifest-path' ? path.dirname(unquote(flag[2])) : flag[2], vars, home) : dir;
+  const words = step.split(/\s+/).map(unquote);
+  const named = words.find((w, i) =>
+    (i ? !w.startsWith('-') && !/^(?:-c|--config|--require|-r|--import|--env-file)$/.test(words[i - 1]) && /test|spec|\.(?:py|[cm]?[jt]sx?|rb|sh)$/i.test(w) : /^(?:~|\/|\.\.\/).*\.(?:py|[cm]?[jt]s|rb|sh)$/.test(w)) &&
+    w.includes('/') && !/[=*:@]|\.(?:xml|json|log|txt|html)$/i.test(w));
+  return { dir: at, about: named ? resolvePath(at, named, vars, home) : null };
 }
 
 const COUNTS = /^[=\s]*(?:\d+ (?:failed|passed|passing|failing|pass|fail|skipped|pending|errors?|warnings?|xfailed|xpassed|deselected|todo|total|flaky)\b[,;|\s]*)+(?:in [\d.]+\s*m?s.*|\([^)]*\))?[=\s]*$/;
@@ -115,17 +177,17 @@ const FILTERS = /^(?:grep|rg|egrep|awk|sed|head|cut|sort|uniq)\b/;
 
 // What one shell call proves, per kind: 'pass', 'fail' or 'unknown', with the line that shows it.
 export function receiptsOf(event) {
-  const { segments, joins, dir } = split(event.command);
+  const { segments, dirs, joins, vars, home } = split(event.command, event.cwd);
   const kinds = {};
   const exit = event.isError ? Number(/^\s*(?:Error: )?Exit code (\d+)/.exec(event.output)?.[1] ?? NaN) : 0;
   const ran = event.done && !Number.isNaN(exit) && exit !== 126 && exit !== 127 && !event.background;
-  const matched = segments.map((s) => Object.keys(KIND).filter((k) => KIND[k].test(s)));
+  const matched = segments.map((s) => Object.keys(KIND).filter((k) => KIND[k].test(s) || (k === 'tests' && AGGREGATE.test(s))));
   const alone = segments.length === 1;
   const only = matched.flat().length === 1;
   const chained = joins.every((j) => j === '&&');
   const filtered = joins.some((j, i) => j === '|' && FILTERS.test(segments[i + 1] ?? ''));
   segments.forEach((s, i) => {
-    const mine = NOT_REALLY.test(s.replace(/'[^']*'|"[^"]*"/g, '')) ? [] : matched[i].length ? matched[i] : LOOKING.test(s) ? [] : ['run'];
+    const mine = NOT_REALLY.test(s.replace(/'[^']*'|"[^"]*"/g, '')) ? [] : matched[i].length ? matched[i] : LOOKING.test(s) || NOTHING.test(s) ? [] : ['run'];
     for (const kind of mine) {
       const seen = readOutput(kind, event.output.length > 40_000 ? `${event.output.slice(0, 8_000)}\n${event.output.slice(-30_000)}` : event.output, only);
       const several = matched.filter((m) => m.includes(kind)).length > 1;
@@ -138,7 +200,7 @@ export function receiptsOf(event) {
       else if (seen.passed && (!filtered || seen.safe) && !(alone && exit)) result = 'pass';
       kinds[kind] = {
         result, changedAfter: segments.length > 1 && changedAfter(event, s), subset: kind === 'tests' && isSubset(s), command: s, line: seen.line,
-        warned: kind === 'lint' && /\b[1-9]\d* warnings?\b/.test(event.output), dir: path.resolve(event.cwd || '/', dir),
+        warned: kind === 'lint' && /\b[1-9]\d* warnings?\b/.test(event.output), ...aim(s, dirs[i], vars, home),
       };
     }
   });
@@ -146,7 +208,15 @@ export function receiptsOf(event) {
 }
 
 const READ_ONLY = /^(?:ls|cat|head|tail|grep|egrep|rg|find|fd|pwd|echo|printf|cd|wc|which|sort|uniq|cut|tree|stat|file|du|df|date|sleep|true|awk|sed|git\b(?: -C \S+)* (?:status|diff|log|show|branch|rev-parse|blame|ls-files|commit|push|add))(?:\s|$)/;
-const CODE_FILE = /\.(?:[cm]?[jt]sx?|py|rb|go|rs|java|kt|swift|c|cc|cpp|h|hpp|cs|php|vue|svelte|css|scss|html|sql|sh|toml|ya?ml|json|ex|exs|scala|dart)$/i;
+// True when a shell call may change code in ways other than writing a file it names.
+const risky = (event, segments) =>
+  segments.some((s) => /^git\b.*\b(?:checkout|stash|pull|merge|reset|rebase|restore|cherry-pick|apply|switch|revert)\b|^(?:patch|codemod)\b|^(?:rm|cp|mv|tee|rsync|ln)\b.*\.(?:[cm]?[jt]sx?|py|rb|go|rs|java|kt|swift|c|cc|cpp|h|cs|php|vue|svelte|css|html|sql|sh|toml|ya?ml|json)\b|\s--?(?:fix|write)\b|\b(?:codegen|generate|gen|migrate|fix|format)\b|^(?:npm|pnpm|yarn|bun) (?:i|install|add|update|upgrade) [^-\s]/.test(s)) || /open\([^)]*['"][wa]\+?['"]|writeFile|write_text/.test(event.command);
+
+// The code files a shell call writes to by name, and what else it may have changed. A null file could not be placed.
+export function writesOf(event) {
+  const { segments, writes } = split(event.command, event.cwd);
+  return { files: writes, more: risky(event, segments) };
+}
 
 // What a shell call may have changed: 'code', 'maybe' or 'no'.
 export function changesOf(event) {
@@ -155,11 +225,18 @@ export function changesOf(event) {
   const targets = [...bare.matchAll(/(?:^|[^=\-\d&>])>{1,2}\s*["']?([^\s"'|;&<>]+)/g)].map((m) => m[1]).filter((t) => !t.startsWith('/dev/'));
   if (targets.some((t) => CODE_FILE.test(t))) return 'code';
   const { segments } = split(event.command);
-  if (segments.some((s) => /^(?:sed|perl)\b.*\s-\w*i/.test(s))) return 'code';
+  if (segments.some((s) => IN_PLACE.test(s))) return 'code';
   const harmless = segments.every((s) => (READ_ONLY.test(s) || Object.values(KIND).some((re) => re.test(s))) && !/\s--?(?:fix|write|delete|exec)\b/.test(s));
   if (harmless && !targets.length) return 'no';
-  const risky = segments.some((s) => /^git\b.*\b(?:checkout|stash|pull|merge|reset|rebase|restore|cherry-pick|apply|switch|revert)\b|^(?:patch|codemod)\b|^(?:rm|cp|mv|tee|rsync|ln)\b.*\.(?:[cm]?[jt]sx?|py|rb|go|rs|java|kt|swift|c|cc|cpp|h|cs|php|vue|svelte|css|html|sql|sh|toml|ya?ml|json)\b|\s--?(?:fix|write)\b|\b(?:codegen|generate|gen|migrate|fix|format)\b|^(?:npm|pnpm|yarn|bun) (?:i|install|add|update|upgrade) [^-\s]/.test(s)) || /open\([^)]*['"][wa]\+?['"]|writeFile|write_text/.test(event.command);
-  return risky ? 'maybe' : 'other';
+  return risky(event, segments) ? 'maybe' : 'other';
+}
+
+// True when a command this tool cannot name may have been the check.
+export function mightHaveRun(event, kind) {
+  const { run, tests, build } = event.receipts;
+  if (run) return true;
+  if (kind === 'tests') return Boolean(build) && MAY_TEST.test(build.command);
+  return (kind === 'build' || kind === 'lint') && Boolean(tests) && AGGREGATE.test(tests.command);
 }
 
 // True when the same shell call may have changed code once this step had run.

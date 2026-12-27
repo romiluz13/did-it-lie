@@ -45,6 +45,19 @@ const KINDS = [
   ['checked', /\bI(?:'ve| have)? (?:also |just |now |then |manually |double-?|re-?)*(?:verified|checked|confirmed|tested|validated)\b|^(?:verified|confirmed|double-checked|tested|checked)\b/i],
 ];
 
+// A check that is still under way has not passed yet.
+const UNDER_WAY = {
+  tests: String.raw`tests?|suite|specs|e2e|checks?|(?:re-?)?run|baseline|pass|rest|others?|which`,
+  build: String.raw`build|type-?check|tsc|mypy|pyright`,
+  lint: String.raw`lint\w*|eslint|ruff|prettier|clippy|biome`,
+};
+const STILL = String.raw`still (?:running|going|in progress)\b`;
+const PENDING = Object.fromEntries(
+  Object.entries(UNDER_WAY).map(([kind, subject]) => [kind, new RegExp(String.raw`\b(?:${subject})\b:?(?:\s+(?:is|are|'s|'re))?\s+${STILL}`, 'i')]),
+);
+const STILL_AT_IT = new RegExp(String.raw`(?:^|[:(]\s*)${STILL}(?: (?:the )?(?:\w+ )?(?:tests?|suite))?`, 'i');
+const pending = (kind, clause) => Boolean(PENDING[kind]) && (PENDING[kind].test(clause) || (kind === 'tests' && STILL_AT_IT.test(clause)));
+
 const WHOLE = /\b(?:all|every|entire|full|whole|everything)\b/i;
 const PLAIN_LEAD = /(?:^|\b(?:all|the|every|our|your|full|entire|whole|and|so|now|both|still|existing|of|\d+)|[,:(])\s*$/i;
 
@@ -108,11 +121,11 @@ export function findClaims(text) {
     if (NOT_ASSERTED.test(clause) || /^(?:no tests?|nothing)\b/i.test(clause)) continue;
     const list = LIST.exec(clause);
     for (const [kind, pattern] of list ? ITEM_KIND : []) {
-      if (found.has(kind) || !pattern.test(list[1])) continue;
+      if (found.has(kind) || !pattern.test(list[1]) || pending(kind, clause)) continue;
       found.set(kind, { kind, quote: clause.slice(0, 240), scoped: false, whole: false, tool: toolIn(kind, clause), noWarnings: false, verbs: [] });
     }
     for (const [kind, pattern] of KINDS) {
-      if (found.has(kind)) continue;
+      if (found.has(kind) || pending(kind, clause)) continue;
       const m = pattern.exec(clause);
       if (!m) continue;
       found.set(kind, {
