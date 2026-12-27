@@ -52,7 +52,7 @@ export function renderCard(input, { sample = false } = {}) {
   const unrated = mostlyUnrated(c);
   const rated = c.claims - c.unknown;
   if (unrated) {
-    text(LEFT, 856, 34, 'Claims that could be checked', { weight: 700 });
+    text(LEFT, 856, 34, 'Claims checked', { weight: 700 });
     text(LEFT - 6, 976, 120, commas(rated), { tall: 1.18, weight: 700, max: 356 });
     text(LEFT, 1040, 56, `of ${commas(c.claims)}`, { weight: 700, max: 356 });
     text(LEFT, 1082, 26, 'too few claims could be checked for a rate');
