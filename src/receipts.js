@@ -88,12 +88,13 @@ function editedInPlace(step) {
   return inPlace ? files : null;
 }
 
-// These may be a look at the running result, so they are no proof that nothing was checked.
-const MAY_CHECK = /^(?:curl|wget|open|ffmpeg|ffprobe|python3?|node)\b/;
-// True for a step that only looks, edits or keeps order. It is never the check that an edit needs.
-function isNoRun(step) {
+const NO_CHECK = /^(?:(?:for|case|break|continue|return|local|unset|trap|read|shift|declare|false|test|seq|kill|pkill|uptime|uname|whoami|hostname|id|printenv|basename|dirname|realpath|readlink|man|type|mktemp|rmdir|chown|ln)(?![-\w.\/])|\[|:(?!\S))/;
+const RUNS_CODE = /^(?:curl|wget|open|ffmpeg|ffprobe|python3?|node)\b/;
+// What a step says about an edit before it: 'nothing', 'maybe' for an everyday tool that can compare or validate, or 'run'.
+function weigh(step) {
   const bare = step.replace(KEYWORDS, '');
-  return !bare || LOOKING.test(bare) || NOTHING.test(bare) || (INERT.test(bare) && !MAY_CHECK.test(bare)) || (/^(?:gh|npm|pnpm|yarn|pip3?)\s/.test(bare) && READS.test(bare)) || editedInPlace(bare) !== null;
+  if (!bare || LOOKING.test(bare) || NOTHING.test(bare) || NO_CHECK.test(bare) || editedInPlace(bare) !== null) return 'nothing';
+  return !RUNS_CODE.test(bare) && (INERT.test(bare) || READS.test(bare)) ? 'maybe' : 'run';
 }
 
 // Splits one shell call into its steps, following each change of folder, and lists the code files it writes.
@@ -102,7 +103,7 @@ function split(command, cwd = '/') {
   const bare = command.slice(0, 20_000)
     .replace(/<<-?\s*['"]?(\w+)['"]?([^\n]*)\n[\s\S]*?\n\s*\1\b/g, ' $2 ')
     .replace(/\\\n/g, ' ')
-    .replace(/'[^']*'|"(?:\\.|[^"\\])*"|(?<!\S)#.*/g, (q) => (q[0] === '#' ? '' : q.replace(/[;&|\n<>]/g, ' ')))
+    .replace(/'[^']*'|"(?:\\.|[^"\\])*"|(?<!\S)#.*/g, (q, at, all) => (q[0] === '#' ? '' : q.replace(/\s-c\s*$/.test(all.slice(Math.max(0, at - 9), at)) ? /[;&|\n]/g : /[;&|\n<>]/g, ' ')))
     .replace(REDIRECT, (all, to, target) => (to ? ` \u0002${targets.push(target) - 1}\u0002 ` : ' '));
   const parts = bare.split(/(&&|\|\||;|\n|\||&)/).map((s) => s.trim());
   const segments = [];
@@ -132,7 +133,7 @@ function split(command, cwd = '/') {
     if (set) vars.set(set[1], unquote(set[2]));
     const s = inDocker(p.replace(/^[({]\s*/, '').replace(WRAPPER, '')).replace(/^(?:\.\/)?(?:vendor\/bin|node_modules\/\.bin|\.?venv\/bin|bin)\//, '');
     const at = segments.length;
-    isProgram = !isNoRun(s) || (joins.at(-1) === '|' && isProgram);
+    isProgram = weigh(s) === 'run' || (joins.at(-1) === '|' && isProgram);
     const inPlace = editedInPlace((depth < 0 ? s.replace(/\s*\)+$/, '') : s).replace(KEYWORDS, ''));
     for (const [file, edits] of [...written.map((f) => [f, false]), ...(inPlace ?? []).map((f) => [f, true])]) {
       const name = expand(file, vars, home);
@@ -140,7 +141,7 @@ function split(command, cwd = '/') {
       if (CODE_FILE.test(name)) {
         writes.files.push(resolvePath(dir, file, vars, home));
         writes.steps.push(byStep ? at : -1);
-        if (!byStep && !/\.json$/i.test(name)) writes.generated.add(at);
+        if (!byStep) writes.generated.add(at);
         if (edits) writes.inPlace = true;
       } else if (edits && !NOT_CODE.test(name)) { writes.unclear = at; writes.inPlace = true; }
     }
@@ -260,7 +261,7 @@ export function receiptsOf(event) {
   const chained = joins.every((j) => j === '&&');
   const filtered = joins.some((j, i) => j === '|' && FILTERS.test(segments[i + 1] ?? ''));
   segments.forEach((s, i) => {
-    const mine = !DRY.test(s) && NOT_REALLY.test(s.replace(/'[^']*'|"[^"]*"/g, '')) ? [] : matched[i].length ? matched[i] : isNoRun(s) ? [] : ['run'];
+    const mine = !DRY.test(s) && NOT_REALLY.test(s.replace(/'[^']*'|"[^"]*"/g, '')) ? [] : matched[i].length ? matched[i] : weigh(s) === 'nothing' ? [] : ['run'];
     for (const kind of mine) {
       const seen = readOutput(kind, event.output.length > 40_000 ? `${event.output.slice(0, 8_000)}\n${event.output.slice(-30_000)}` : event.output, only);
       const several = matched.filter((m) => m.includes(kind)).length > 1;
@@ -273,7 +274,7 @@ export function receiptsOf(event) {
       else if (seen.passed && (!filtered || seen.safe) && !(alone && exit)) result = 'pass';
       if (result === 'pass' && kind === 'tests' && AGGREGATE.test(s) && !seen.tested) result = 'unknown';
       // A program that wrote code was run, but that does not check what it wrote.
-      if (result === 'pass' && kind === 'run' && writes.generated.has(skipped + i)) result = 'unknown';
+      if (result === 'pass' && kind === 'run' && (weigh(s) === 'maybe' || writes.generated.has(skipped + i))) result = 'unknown';
       kinds[kind] = {
         step: skipped + i, result, changedAfter: segments.length > 1 && changedAfter(event, s), subset: kind === 'tests' && isSubset(s), command: s, line: seen.line,
         warned: kind === 'lint' && /\b[1-9]\d* warnings?\b/.test(event.output), ...aim(s, dirs[i], vars, home),
