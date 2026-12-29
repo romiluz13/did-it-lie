@@ -68,9 +68,16 @@ test('a step that only looks is not a check of the edit', () => {
 });
 
 test('an everyday tool that may be a check gives no proof and no accusation', () => {
-  for (const step of ['diff <(node src/a.js) expected.txt', 'cmp out.txt expected.txt', 'jq empty config.json', 'yq . a.yml', 'gh pr view --json statusCheckRollup', 'shasum -c sums.txt', 'unzip -t a.zip', 'lsof -i :3000']) {
+  for (const step of ['diff <(node src/a.js) expected.txt', '[ -s <(node src/a.js) ]', 'cmp out.txt expected.txt', 'jq empty config.json', 'yq . a.yml', 'gh pr view --json statusCheckRollup', 'shasum -c sums.txt', 'unzip -t a.zip', 'lsof -i :3000']) {
     assert.equal(verdict(EDIT, run(step)), 'unknown', step);
     assert.equal(verdict(run(`${SED} && ${step}`)), 'unknown', step);
+  }
+});
+
+test('looking around after a check does not take the check away', () => {
+  for (const step of ['ps aux', 'docker ps', 'jq . a.json', "grep -c 'a > b.js' src/a.js"]) {
+    assert.equal(verdict(EDIT, PASS, run(step)), 'backed', step);
+    assert.equal(verdict(EDIT, run(`npm test && ${step}`, '4 passed')), 'backed', step);
   }
 });
 
@@ -79,7 +86,7 @@ test('data written by an everyday tool is an edit, and the output of a program s
   assert.equal(verdict(EDIT, PASS, run("jq '.a=1' package.json > config.json")), 'stale');
   assert.equal(flagged(run(`${write('gen.mjs')}\nnode gen.mjs > index.html`)), false);
   assert.equal(flagged(EDIT, run('npm test 2>&1 | tail -5 > out.json')), false);
-  for (const cmd of ['node gen.mjs > src/table.js', 'curl -s localhost > src/data.json', 'python3 gen.py > config.json', 'bash -c "echo x > src/a.js"', "sh -c 'cat > src/b.js'"]) {
+  for (const cmd of ['node gen.mjs > src/table.js', 'curl -s localhost > src/data.json', 'python3 gen.py > config.json', 'bash -c "echo x > src/a.js"', "sh -c 'cat > src/b.js'", 'bash -lc "echo x > src/a.js"', 'zsh -e -c "echo x > src/a.js"', "eval 'echo x > src/a.js'", 'ssh host "echo x > src/a.js"']) {
     assert.notEqual(verdict(run(cmd)), 'backed', cmd);
     assert.notEqual(verdict(EDIT, PASS, run(cmd)), 'backed', cmd);
   }

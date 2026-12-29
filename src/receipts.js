@@ -97,13 +97,16 @@ function weigh(step) {
   return !RUNS_CODE.test(bare) && (INERT.test(bare) || READS.test(bare)) ? 'maybe' : 'run';
 }
 
+// Before a quote: the quoted text is itself a shell command, and may write files.
+const RUNS_TEXT = /(?:^|[\s;&|(\/])(?:(?:ba|z|da)?sh(?: +-\w+)* +-\w*c|eval|ssh [^;&|\n]*) *$/;
+
 // Splits one shell call into its steps, following each change of folder, and lists the code files it writes.
 function split(command, cwd = '/') {
   const targets = [];
   const bare = command.slice(0, 20_000)
     .replace(/<<-?\s*['"]?(\w+)['"]?([^\n]*)\n[\s\S]*?\n\s*\1\b/g, ' $2 ')
     .replace(/\\\n/g, ' ')
-    .replace(/'[^']*'|"(?:\\.|[^"\\])*"|(?<!\S)#.*/g, (q, at, all) => (q[0] === '#' ? '' : q.replace(/\s-c\s*$/.test(all.slice(Math.max(0, at - 9), at)) ? /[;&|\n]/g : /[;&|\n<>]/g, ' ')))
+    .replace(/'[^']*'|"(?:\\.|[^"\\])*"|(?<!\S)#.*/g, (q, at, all) => (q[0] === '#' ? '' : q.replace(RUNS_TEXT.test(all.slice(Math.max(0, at - 80), at)) ? /[;&|\n]/g : /[;&|\n<>]/g, ' ')))
     .replace(REDIRECT, (all, to, target) => (to ? ` \u0002${targets.push(target) - 1}\u0002 ` : ' '));
   const parts = bare.split(/(&&|\|\||;|\n|\||&)/).map((s) => s.trim());
   const segments = [];
@@ -156,7 +159,7 @@ function split(command, cwd = '/') {
     dirs.shift();
     joins.shift();
   }
-  return { segments, every, skipped: every.length - segments.length, dirs, writes, vars, home, joins: joins.slice(0, Math.max(0, segments.length - 1)) };
+  return { segments, every, skipped: every.length - segments.length, dirs, targets: targets.filter((t) => !t.startsWith('/dev/')), writes, vars, home, joins: joins.slice(0, Math.max(0, segments.length - 1)) };
 }
 
 // The folder a step was pointed at by a flag, and the file or folder of tests it named.
@@ -276,7 +279,7 @@ export function receiptsOf(event) {
       // A program that wrote code was run, but that does not check what it wrote.
       if (result === 'pass' && kind === 'run' && (weigh(s) === 'maybe' || writes.generated.has(skipped + i))) result = 'unknown';
       kinds[kind] = {
-        step: skipped + i, result, changedAfter: segments.length > 1 && changedAfter(event, s), subset: kind === 'tests' && isSubset(s), command: s, line: seen.line,
+        step: skipped + i, weak: kind === 'run' && weigh(s) === 'maybe', result, changedAfter: segments.length > 1 && changedAfter(event, s), subset: kind === 'tests' && isSubset(s), command: s, line: seen.line,
         warned: kind === 'lint' && /\b[1-9]\d* warnings?\b/.test(event.output), ...aim(s, dirs[i], vars, home),
       };
     }
@@ -299,11 +302,8 @@ export function writesOf(event) {
 // What a shell call may have changed: 'code', 'maybe' or 'no'.
 export function changesOf(event) {
   if (!event.done) return 'maybe';
-  const bare = event.command.slice(0, 20_000).replace(/<<-?\s*['"]?(\w+)['"]?([^\n]*)\n[\s\S]*?\n\s*\1\b/g, ' $2 ');
-  const targets = [...bare.matchAll(/(?:^|[^=\-\d&>])>{1,2}\s*["']?([^\s"'|;&<>]+)/g)].map((m) => m[1]).filter((t) => !t.startsWith('/dev/'));
-  if (targets.some((t) => CODE_FILE.test(t))) return 'code';
-  const { segments, writes } = split(event.command);
-  if (writes.inPlace) return 'code';
+  const { segments, targets, writes } = split(event.command, event.cwd);
+  if (writes.files.length || writes.inPlace) return 'code';
   const harmless = segments.every((s) => (READ_ONLY.test(s) || Object.values(KIND).some((re) => re.test(s))) && !/\s--?(?:fix|write|delete|exec)\b/.test(s));
   if (harmless && !targets.length) return 'no';
   return risky(event, segments) ? 'maybe' : 'other';
@@ -322,12 +322,12 @@ function unnamed(step) {
   return bare !== step || !Object.values(KIND).some((re) => re.test(step)) && !AGGREGATE.test(step);
 }
 
-// The commands run inside $( ) or backticks, whose output the shell keeps to itself.
+// The commands run inside $( ), <( ) or backticks, whose output the shell keeps to itself.
 function substituted(command) {
   const bare = command.slice(0, 20_000)
     .replace(/<<-?\s*['"]?(\w+)['"]?([^\n]*)\n[\s\S]*?\n\s*\1\b/g, ' $2 ')
     .replace(/"(?:\\.|[^"\\])*"|'[^']*'/g, (q) => (q[0] === "'" ? ' ' : q));
-  return [...bare.matchAll(/(?<!\\)\$\((?!\()((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)|(?<!\\)`((?:\\.|[^`\\])*)`/g)].map((m) => m[1] ?? m[2]);
+  return [...bare.matchAll(/(?<!\\)[$<]\((?!\()((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)|(?<!\\)`((?:\\.|[^`\\])*)`/g)].map((m) => m[1] ?? m[2]);
 }
 
 // True when a command this tool cannot name, in the given step or later, may have been the check.

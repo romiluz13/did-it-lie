@@ -245,7 +245,7 @@ function judgeSince(lastEdit, turn, claim, before, cwds) {
   const all = after.filter((e) => e.type === 'bash').flatMap((e) => Object.entries(e.receipts)).filter(([k]) => k !== 'commit' && k !== 'push').map(([, r]) => r);
   const runs = all.filter(mine);
   const checks = CHECKS.map((k) => after.findLast((e) => e.type === 'bash' && e.receipts[k] && mine(e.receipts[k]))?.receipts[k]);
-  const last = checks.find((r) => r?.result === 'fail') ?? runs.at(-1);
+  const last = checks.find((r) => r?.result === 'fail') ?? runs.findLast((r) => !r.weak) ?? runs.at(-1);
   if (last?.result === 'pass' && last.changedAfter) return say('unknown', 'The same command may have changed code after the run.', last);
   if (last?.result === 'pass') return say('backed', 'Something was run after the last code edit, and it succeeded.', last);
   if (!last && all.length) return say('unknown', 'What ran after the last edit ran in another repository, and is not counted here.');

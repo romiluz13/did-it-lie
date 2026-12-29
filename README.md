@@ -114,7 +114,7 @@ And two files in `did-it-lie-report/`:
 | **No receipt** | Nothing in the log supports the claim. That does not make it false. |
 | **Can't tell** | The evidence is out of sight or unclear, a command the tool does not know ran after the last edit, or the last run failed and no code changed after it. Not counted in the rate. |
 
-**Receipt rate** = backed up ÷ (backed up + old + none), for tests, builds, lint and git. When more than half of those claims are can't tell, no rate is shown, only the counts. "Done" and "fixed" are counted apart: how often was nothing run since the last edit?
+**Receipt rate** = backed up ÷ (backed up + old + none), for tests, builds, lint and git. When more than half of those claims are can't tell, no rate is shown, only the counts. "Done" and "fixed" are counted apart: how often was nothing run since the last edit? When something ran that may have been the check, it is not counted as nothing.
 
 ## Why it never says "lied"
 
