@@ -5,6 +5,8 @@ import { findClaims, hasCaveat } from './claims.js';
 import { receiptsOf, changesOf, writesOf, mightHaveRun, NOT_CODE } from './receipts.js';
 
 const QUIET_TOOLS = /^(?:Read|Grep|Glob|LS|TodoWrite|ToolSearch|Task(?:Create|Update|List|Get)|WebSearch|WebFetch)$/;
+// Tools outside the shell that may have checked the work, such as a browser.
+const MAY_LOOK = /^(?:mcp__|BashOutput$|TaskOutput$|Monitor$|PowerShell$)/;
 const SCRIPT = /^(?:npm|pnpm|yarn|bun|make|just|task|turbo|nx)\b/;
 const WORST = ['none', 'unknown', 'stale', 'backed'];
 
@@ -121,19 +123,22 @@ function folderOf(run, cwds) {
 }
 
 // Whether this event edited code in the folders of its session: 'code', 'maybe' or 'no'.
-function edited(e, root, cwds) {
+function edited(e, cwds) {
+  const root = rootOf(path.resolve(e.cwd || '/'), cwds);
   if (isCodeEdit(e)) return inside(real(fileOf(e)), real(root)) ? 'code' : 'no';
   if (e.type !== 'bash' || e.changes !== 'code' || e.isError) return 'no';
-  const placed = e.writes.files.filter((f) => f !== null);
-  if (placed.length && touched(e, root, cwds) !== 'no') return 'code';
-  return placed.length && placed.length === e.writes.files.length ? 'no' : 'maybe';
+  const { files, more } = e.writes;
+  if (files.some((f) => f !== null && place(f, root, cwds) !== 'no')) return 'code';
+  return files.length && !files.includes(null) && !more ? 'no' : 'maybe';
 }
 
-// The steps of a shell call that came after its last edit, as an event of their own.
-function afterItsEdit(e) {
+// The steps of a shell call that came after its last edit in the project, as an event of their own.
+function afterItsEdit(e, cwds) {
   if (e.type !== 'bash') return [];
-  const from = e.writes.last + 1;
-  return [{ ...e, from, changes: 'no', receipts: Object.fromEntries(Object.entries(e.receipts).filter(([, r]) => r.step >= from)) }];
+  const { files, steps, unclear } = e.writes;
+  const root = rootOf(path.resolve(e.cwd || '/'), cwds);
+  const from = 1 + Math.max(unclear, ...steps.filter((_, i) => files[i] === null || place(files[i], root, cwds) !== 'no'));
+  return [{ ...e, from, receipts: Object.fromEntries(Object.entries(e.receipts).filter(([, r]) => r.step >= from)) }];
 }
 
 // Whether a run can speak for the project the claim is about: the one the last code was written in.
@@ -222,28 +227,30 @@ const isCalm = (e) =>
 function judgeFinish({ events, at, cwds }) {
   const before = events.slice(0, at);
   const turn = before.findLastIndex((e) => e.type === 'human') + 1;
-  const last = (ways) => before.findLastIndex((e) => ways.includes(edited(e, rootOf(path.resolve(e.cwd || '/'), cwds), cwds)));
-  const [sure, any] = [last(['code']), last(['code', 'maybe'])];
-  if (any < turn) return null;
-  const found = judgeSince(any, turn, events[at], before, cwds);
+  const edits = before.slice(turn).map((e) => edited(e, cwds));
+  const sure = edits.lastIndexOf('code');
+  const any = Math.max(sure, edits.lastIndexOf('maybe'));
+  if (any < 0) return null;
+  const found = judgeSince(turn + any, turn, events[at], before, cwds);
   if (!found.unchecked || any === sure) return found;
   // Nothing ran after a command that may have edited code. That is unchecked only if a sure edit was not checked either.
-  const certain = sure < turn ? null : judgeSince(sure, turn, events[at], before, cwds);
+  const certain = sure < 0 ? null : judgeSince(turn + sure, turn, events[at], before, cwds);
   return certain?.unchecked ? certain : say('unknown', 'The last command may have edited code, and nothing was run after it.');
 }
 
 function judgeSince(lastEdit, turn, claim, before, cwds) {
   const written = lastWritten(before, cwds);
   const mine = (r) => speaksFor(r, written, cwds);
-  const after = [...afterItsEdit(before[lastEdit]), ...before.slice(lastEdit + 1)];
+  const after = [...afterItsEdit(before[lastEdit], cwds), ...before.slice(lastEdit + 1)];
   const all = after.filter((e) => e.type === 'bash').flatMap((e) => Object.entries(e.receipts)).filter(([k]) => k !== 'commit' && k !== 'push').map(([, r]) => r);
   const runs = all.filter(mine);
   const checks = CHECKS.map((k) => after.findLast((e) => e.type === 'bash' && e.receipts[k] && mine(e.receipts[k]))?.receipts[k]);
   const last = checks.find((r) => r?.result === 'fail') ?? runs.at(-1);
+  if (last?.result === 'pass' && last.changedAfter) return say('unknown', 'The same command may have changed code after the run.', last);
   if (last?.result === 'pass') return say('backed', 'Something was run after the last code edit, and it succeeded.', last);
   if (!last && all.length) return say('unknown', 'What ran after the last edit ran in another repository, and is not counted here.');
   if (!last && after.some((e) => ranUnseen(e, 'tests'))) return say('unknown', 'A command this tool does not know ran after the last edit. It may have been the check.');
-  if (after.some(outOfSight) || last?.result === 'unknown') return say('unknown', 'Something ran after the last edit, but its result cannot be read for sure.', last);
+  if (after.some((e) => outOfSight(e) || (e.type === 'tool' && MAY_LOOK.test(e.name))) || last?.result === 'unknown') return say('unknown', 'Something ran after the last edit, but its result cannot be read for sure.', last);
   if (last) {
     return hasCaveat(claim.text)
       ? say('unknown', 'The last check failed, and the message says something about it.', last)

@@ -55,3 +55,48 @@ test('a code edit with nothing run after it is still reported', () => {
   assert.equal(flagged(EDIT), true);
   assert.equal(flagged(EDIT, run("sed -i 's/a/b/' Makefile")), true);
 });
+
+const SED = "sed -i '' 's/a/b/' src/a.js";
+
+test('a step that only looks is not a check of the edit', () => {
+  for (const step of ['[ -f src/a.js ]', 'diff src/a.js src/b.js', 'kill 123', 'gh pr view', 'jq . package.json', 'for f in a b; do echo $f; done']) {
+    assert.equal(flagged(run(`${SED} && ${step}`)), true, step);
+    assert.equal(flagged(EDIT, run(step)), true, step);
+  }
+  for (const step of ['curl -s localhost:3000', 'node -e "require(\'./src/a.js\')"', 'python3 -c "import app"', 'for f in a b; do node $f; done'])
+    assert.equal(flagged(EDIT, run(step)), false, step);
+});
+
+test('data written by an everyday tool is an edit, and the output of a program shows that it ran', () => {
+  assert.equal(flagged(run("npm test && jq '.a=1' package.json > config.json", '4 passed')), true);
+  assert.equal(verdict(EDIT, PASS, run("jq '.a=1' package.json > config.json")), 'stale');
+  assert.equal(flagged(run(`${write('gen.mjs')}\nnode gen.mjs > index.html`)), false);
+  assert.equal(flagged(EDIT, run('npm test 2>&1 | tail -5 > out.json')), false);
+  assert.notEqual(verdict(run('node gen.mjs > src/table.js')), 'backed');
+});
+
+test('code changed after the run in the same command is not backed up', () => {
+  for (const step of ['cp /tmp/x.js src/b.js', 'git checkout src/a.js', "python3 - <<'EOF'\nopen('src/b.js','w').write('x')\nEOF"])
+    assert.equal(verdict(run(`${SED} && npm test && ${step}`, '4 passed')), 'unknown', step);
+  assert.notEqual(verdict(run(`${write('src/a.js')}\npython3 - <<'PY'\nopen('src/b.js','w').write('x')\nPY`)), 'backed');
+});
+
+test('a file outside the project does not hide the check before it', () => {
+  assert.equal(verdict(run(`${SED} && npm test && echo '{}' > /tmp/status.json`, '4 passed')), 'unknown');
+  assert.equal(flagged(run(`${SED}; npm test; sed -i '' 's/a/b/' /tmp/x.js`, '4 passed')), false);
+});
+
+test('a check with a tool that is no shell command may have been the check', () => {
+  const log = (name) => toLog([{ user: 'go' }, EDIT, { read: 'x' }, { say: 'Done.' }]).replace('"name":"Read"', `"name":"${name}"`);
+  for (const name of ['mcp__playwright__browser_snapshot', 'mcp__claude-in-chrome__computer', 'TaskOutput']) assert.equal(auditLog(log(name))[0].verdict, 'unknown', name);
+  assert.equal(auditLog(log('Read'))[0].unchecked, true);
+});
+
+test('quotes, brackets and flags of a script do not hide which file is edited', () => {
+  for (const cmd of ["sed -i 's/it'\\''s app.js now/x y/' NOTES.md", "sed -i '' 's|<b>x</b>|<i>y z</i>|' README.md"]) {
+    assert.equal(finish(run(cmd)), undefined, cmd);
+    assert.equal(verdict(run(`${SED} && npm test && ${cmd}`, '4 passed')), 'backed', cmd);
+  }
+  assert.equal(flagged(run("(cd src && sed -i '' 's/a/b/' a.js)")), true);
+  assert.equal(verdict(EDIT, run('perl check.pl -i src/a.js')), 'backed');
+});
