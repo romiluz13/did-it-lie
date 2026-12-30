@@ -172,3 +172,9 @@ Use this one for a single number across every log still on your machine, and a c
 Early: version 0.1. The wording it knows will grow, so expect rates to shift between versions. Did it misjudge a claim? [Tell us](https://github.com/romiluz13/did-it-lie/issues/new/choose), with a made-up example and never your real log. [CONTRIBUTING.md](CONTRIBUTING.md) shows how to turn it into a test.
 
 [MIT licence](LICENSE)
+
+## Also by me
+
+- [Mifal](https://github.com/romiluz13/mifal): Matt Pocock's skills from idea to retro, where a build step closes only with its evidence.
+- [cc10x](https://github.com/romiluz13/cc10x): build, debug, review and plan workflows for Claude Code that keep their evidence in files.
+- [whostarted](https://github.com/romiluz13/whostarted): shows which coding agent started a process on your Mac.
