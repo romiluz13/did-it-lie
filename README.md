@@ -69,6 +69,12 @@ mkdir -p ~/.claude/skills/did-it-lie
 curl -fsSL https://raw.githubusercontent.com/romiluz13/did-it-lie/main/skills/did-it-lie/SKILL.md -o ~/.claude/skills/did-it-lie/SKILL.md
 ```
 
+Or add it with the [skills CLI](https://skills.sh), which also knows other coding agents:
+
+```sh
+npx skills add romiluz13/did-it-lie --skill did-it-lie
+```
+
 Start a new session and ask "did it lie?". The skill tells Claude to read only the numbers, never your logs, and then to offer to run your project's own checks.
 
 To remove the skill and the reports, delete `~/.claude/skills/did-it-lie` and any `did-it-lie-report` folder.
